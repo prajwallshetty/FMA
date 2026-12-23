@@ -1,7 +1,7 @@
 import "server-only";
 import { addHours } from "./time";
 import { dummyHash, hashPassword, newToken, sha256, verifyPassword } from "@/lib/auth/crypto";
-import { audit } from "@/lib/audit";
+import { audit, auditUser } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { appUrl } from "@/lib/env";
 import { DomainError } from "@/lib/errors";
@@ -33,11 +33,16 @@ export async function authenticate(email: string, password: string, ip: string) 
   await enforceRateLimit(limits[1], 10, 900);
   const user = await db.user.findUnique({ where: { email } });
   const valid = await verifyPassword(user?.passwordHash ?? (await dummyHash()), password);
-  if (!user || !user.passwordHash || !valid || !user.isActive) throw new DomainError(INVALID_LOGIN);
+  if (!user || !user.passwordHash || !valid || !user.isActive) {
+    // Only for accounts that exist: what strangers type into the form is not ours to keep.
+    if (user) await auditUser(user, "user.sign_in_failed", ip);
+    throw new DomainError(INVALID_LOGIN);
+  }
   if (!user.emailVerifiedAt) throw new DomainError("This account has not been activated. Use the invitation link that was emailed to you.");
   await Promise.all(limits.map(refundAttempt));
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await db.authToken.deleteMany({ where: { userId: user.id, type: "PASSWORD_RESET", usedAt: null } });
+  await auditUser(user, "user.signed_in", ip);
   return user.id;
 }
 
@@ -82,4 +87,5 @@ export async function changePassword(userId: string, current: string, next: stri
     db.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } }),
     db.session.deleteMany({ where: { userId } }),
   ]);
+  await auditUser(user, "user.password_changed");
 }

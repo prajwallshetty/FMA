@@ -47,7 +47,7 @@ export default async function AutomationPage({ params }: RecordProps) {
                 <ul className="space-y-1.5">
                   {preview.steps.map((s) => (
                     <li key={s.text} className="flex items-start gap-2">
-                      {s.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" role="img" aria-label="True" /> : <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" role="img" aria-label="Not true" />}
+                      {s.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" role="img" aria-label="Yes" /> : <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" role="img" aria-label="No" />}
                       {s.text}
                     </li>
                   ))}

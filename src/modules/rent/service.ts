@@ -281,6 +281,7 @@ export async function sendReminders(actor: Actor, ids: string[]) {
       dedupeKey: `reminder:${invoice.id}:${day}`,
     })),
   );
+  if (invoices.length > 0) await audit(actor, { action: "invoices.reminded", entityType: "Invoice", entityId: invoices.length === 1 ? invoices[0].id : null, metadata: { invoices: invoices.map((i) => i.number) } });
   return invoices.length;
 }
 

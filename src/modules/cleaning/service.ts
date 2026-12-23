@@ -1,5 +1,5 @@
 import "server-only";
-import { audit } from "@/lib/audit";
+import { audit, auditStudent } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { addDays, addMonths, endOfMonth, formatDate, formatDateTime, isoDate, todayIn, zonedDateTime } from "@/lib/format";
@@ -297,6 +297,7 @@ export async function completeStudentCleaningTask(studentId: string, taskId: str
     data: { status: CleaningStatus.COMPLETED, completedAt: new Date(), completionNote: note },
   });
   if (count === 0) throw new ConflictError("This cleaning task has just changed. Reload the page and try again.");
+  await auditStudent(studentId, { action: "cleaning.completed", entityType: "CleaningTask", entityId: taskId });
   await notifyManagers(task.propertyId, {
     type: "cleaning.completed",
     title: "Cleaning ready to verify",

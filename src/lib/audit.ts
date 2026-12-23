@@ -20,3 +20,13 @@ export async function audit(actor: Actor | "system", entry: Entry, client: Tx | 
     },
   });
 }
+
+/** For things people do without a back-office session: students in their portal, or someone signing in. */
+export async function auditStudent(studentId: string, entry: Entry, client: Tx | typeof db = db) {
+  const student = await client.student.findUnique({ where: { id: studentId }, select: { email: true } });
+  await client.auditLog.create({ data: { actorLabel: student?.email ?? "Student", ...entry } });
+}
+
+export async function auditUser(user: { id: string; email: string }, action: string, ipAddress?: string) {
+  await db.auditLog.create({ data: { actorId: user.id, actorLabel: user.email, action, entityType: "User", entityId: user.id, ipAddress } });
+}

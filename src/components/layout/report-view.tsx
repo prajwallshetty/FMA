@@ -36,6 +36,7 @@ export async function ReportView({ actor, list, basePath }: { actor: Actor; list
           <LinkButton variant="outline" download href={`/api/reports/${key}?${query}&format=pdf`}>Export PDF</LinkButton>
         </span>
       </form>
+      {report.note && <p className="mb-4 max-w-3xl text-sm text-muted-foreground">{report.note}</p>}
       <KpiGrid>{report.summary.map((s) => <Kpi key={s.label} label={s.label} value={s.value} />)}</KpiGrid>
       {report.chart && report.chart.length > 0 && <Panel title={report.title} className="mb-4"><ReportBars data={report.chart} /></Panel>}
       <Panel flush title="Data">

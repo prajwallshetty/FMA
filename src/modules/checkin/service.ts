@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { audit } from "@/lib/audit";
+import { audit, auditStudent } from "@/lib/audit";
 import { sha256 } from "@/lib/auth/crypto";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
@@ -215,6 +215,7 @@ export async function acknowledgeCheckIn(studentId: string, checkInId: string, n
     where: { id: checkInId },
     data: { acknowledgedByStudent: true, acknowledgedAt: new Date(), acknowledgementNote: note },
   });
+  await auditStudent(studentId, { action: "checkin.acknowledged", entityType: "CheckIn", entityId: checkInId });
 }
 
 export async function createCheckOut(

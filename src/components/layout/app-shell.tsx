@@ -35,7 +35,7 @@ export async function AppShell({ actor, children }: { actor: Actor; children: Re
           </Link>
           <form action={`/${area}/search`} className="relative hidden max-w-md flex-1 lg:block">
               <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input name="q" aria-label="Search" placeholder="Search students, properties, invoices" className="h-10 rounded-full border-transparent bg-muted pl-10" />
+              <Input name="q" aria-label="Search" placeholder="Search people, rooms, payments, repairs" className="h-10 rounded-full border-transparent bg-muted pl-10" />
             </form>
           <div className="ml-auto flex items-center gap-1.5">
             <Link href={`/${area}/search`} aria-label="Search" className={buttonVariants({ variant: "ghost", size: "icon-lg", className: "rounded-full lg:hidden" })}><Search className="size-[1.1rem]" aria-hidden /></Link>

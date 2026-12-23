@@ -234,6 +234,7 @@ export async function addPropertyImage(actor: Actor, propertyId: string, storage
   await assertPropertyAccess(actor, propertyId);
   const position = await db.propertyImage.count({ where: { propertyId } });
   await db.propertyImage.create({ data: { propertyId, storageKey, altText, position } });
+  await audit(actor, { action: "property.photo_added", entityType: "Property", entityId: propertyId });
 }
 
 export async function removePropertyImage(actor: Actor, imageId: string) {
@@ -241,6 +242,7 @@ export async function removePropertyImage(actor: Actor, imageId: string) {
   const image = await db.propertyImage.findFirst({ where: { id: imageId, property: propertyScope(actor) } });
   if (!image) throw new NotFoundError();
   await db.propertyImage.delete({ where: { id: imageId } });
+  await audit(actor, { action: "property.photo_removed", entityType: "Property", entityId: image.propertyId });
 }
 
 // ------------------------------------------------------------------ Rooms & Beds

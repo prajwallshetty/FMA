@@ -226,6 +226,7 @@ export async function setMaintenancePriority(actor: Actor, id: string, priority:
     db.maintenanceRequest.update({ where: { id }, data: { priority } }),
     db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "NOTE", message: `Priority set to ${titleCase(priority)}`, isInternal: true } }),
   ]);
+  await audit(actor, { action: "maintenance.priority_changed", entityType: "MaintenanceRequest", entityId: id, metadata: { priority } });
 }
 
 export async function assignTechnician(actor: Actor, id: string, input: { technicianName: string; technicianPhone?: string }) {
@@ -245,6 +246,7 @@ export async function assignTechnician(actor: Actor, id: string, input: { techni
 export async function addMaintenanceNote(actor: Actor, id: string, message: string, isInternal: boolean) {
   await managed(actor, id);
   await db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "NOTE", message, isInternal } });
+  await audit(actor, { action: "maintenance.note_added", entityType: "MaintenanceRequest", entityId: id, metadata: { internal: isInternal } });
 }
 
 export async function addMaintenancePhoto(actor: Actor, id: string, stage: MaintenancePhotoStage, storageKey: string) {
@@ -254,4 +256,5 @@ export async function addMaintenancePhoto(actor: Actor, id: string, stage: Maint
     db.maintenancePhoto.create({ data: { requestId: id, stage, storageKey } }),
     db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "PHOTO", message: `${titleCase(stage)} photo added` } }),
   ]);
+  await audit(actor, { action: "maintenance.photo_added", entityType: "MaintenanceRequest", entityId: id, metadata: { stage } });
 }
