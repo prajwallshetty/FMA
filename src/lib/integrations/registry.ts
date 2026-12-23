@@ -2,7 +2,6 @@ import "server-only";
 import { env, hasEnv } from "@/lib/env";
 import { getAccounting } from "./accounting";
 import { automationLive } from "./automation";
-import { cleaningLive } from "./cleaning";
 import { getEmailProvider } from "./email";
 import { getPaymentGateway } from "./payments";
 import { getStorage } from "./storage";
@@ -27,7 +26,6 @@ export function integrationStatuses(): IntegrationStatus[] {
     { key: "whatsapp", name: "WhatsApp", purpose: "Reminders and messages to students", mode: live(whatsapp.live), adapter: whatsapp.key },
     { key: "accounting", name: "Accounting", purpose: "Xero sync or DATEV export", mode: live(accounting.key !== "sandbox"), adapter: accounting.key },
     { key: "maps", name: "Google Maps", purpose: "Property location embed", mode: live(hasEnv("NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY")), adapter: env("NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY") ? "embed" : "directions link" },
-    { key: "cleaning", name: "Cleaning API", purpose: "External cleaning service", mode: live(cleaningLive()), adapter: cleaningLive() ? "http" : "sandbox" },
     { key: "automation", name: "Zapier / Make", purpose: "Signed outbound events", mode: live(automationLive()), adapter: automationLive() ? "webhook" : "sandbox" },
     { key: "storage", name: "Cloud storage", purpose: "Files and photographs", mode: live(storage.key === "s3"), adapter: storage.key },
   ];

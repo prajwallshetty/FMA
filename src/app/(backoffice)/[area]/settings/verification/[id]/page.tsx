@@ -52,7 +52,7 @@ export default async function VerificationCasePage({ params }: RecordProps) {
         <Panel title="Record a manual result" description="Saved as manually verified, with your name and the time.">
           <ActionForm action={recordResult} submit="Save result" reset className="sm:grid-cols-2">
             <input type="hidden" name="testId" value={t.id} />
-            <Field name="status" label="Status" options={enumOptions(VerificationStatus, titleCase)} required />
+            <Field name="status" label="Status" emptyOption="Choose" options={enumOptions(VerificationStatus, titleCase)} required />
             <Field name="environment" label="Environment" defaultValue={environmentName()} required />
             <Field name="actual" label="Actual result" rows={3} required className="sm:col-span-2" hint="What you did and what happened." />
             <Field name="failure" label="What went wrong" rows={2} className="sm:col-span-2" hint="Needed for a failed test." />

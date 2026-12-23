@@ -19,10 +19,10 @@ const FormContext = createContext<ActionState>({});
 
 // The toast fires from the wrapper, not an effect: the button that triggered an
 // action is often gone after the refresh, and its effect would never run.
-function withToast(action: FormAction): FormAction {
+function withToast(action: FormAction, errors = true): FormAction {
   return async (previous, formData) => {
     const state = await action(previous, formData);
-    if (state.message) (state.ok ? toast.success : toast.error)(state.message);
+    if (state.message && (state.ok || errors)) (state.ok ? toast.success : toast.error)(state.message);
     return state;
   };
 }
@@ -46,7 +46,10 @@ export function Submit({ children, variant, size, className }: { children: React
 }
 
 export function ActionForm({ action, submit, children, className, reset, submitClass }: { action: FormAction; submit?: ReactNode; children: ReactNode; className?: string; reset?: boolean; submitClass?: string }) {
-  const [state, dispatch] = useActionState(withToast(action), {});
+  const [state, dispatch] = useActionState(withToast(action, false), {});
+  // Errors stay on the form until the next try. A toast would vanish and leave
+  // someone wondering why nothing happened.
+  const error = !state.ok && state.message && !Object.values(state.fieldErrors ?? {}).includes(state.message) ? state.message : null;
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (reset && state.ok) ref.current?.reset();
@@ -65,6 +68,7 @@ export function ActionForm({ action, submit, children, className, reset, submitC
           browser ever submits natively. */}
       <form ref={ref} method="post" onSubmit={onSubmit} className={cn("grid gap-4", className)}>
         {children}
+        {error && <p role="alert" className="col-span-full rounded-xl bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
         {submit && <div className={submitClass}><Submit>{submit}</Submit></div>}
       </form>
     </FormContext.Provider>

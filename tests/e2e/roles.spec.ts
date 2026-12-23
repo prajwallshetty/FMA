@@ -134,4 +134,8 @@ test("the mobile menu opens and navigates without horizontal overflow", async ({
   await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+
+  // The open tab is scrolled into view, also when it is the last one.
+  await page.goto("/admin/settings/audit");
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Audit log" })).toBeInViewport({ ratio: 1 });
 });

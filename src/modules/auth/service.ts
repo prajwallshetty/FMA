@@ -7,7 +7,7 @@ import { appUrl } from "@/lib/env";
 import { DomainError } from "@/lib/errors";
 import { getEmailProvider } from "@/lib/integrations/email";
 import { logger } from "@/lib/logger";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit, refundAttempt } from "@/lib/rate-limit";
 
 // Accounts are only created by invitation (modules/invitations). This module
 // signs people in and resets passwords for accounts that are already active.
@@ -26,12 +26,16 @@ async function sendMail(to: string, subject: string, text: string) {
 }
 
 export async function authenticate(email: string, password: string, ip: string) {
-  await enforceRateLimit(`login-ip:${ip}`, 30, 900);
-  await enforceRateLimit(`login-account:${sha256(email)}`, 10, 900);
+  // Counted before the password is checked, so many guesses at once are limited
+  // too. A correct sign-in gives its attempt back: only failures lock anyone out.
+  const limits = [`login-ip:${ip}`, `login-account:${sha256(email)}`];
+  await enforceRateLimit(limits[0], 30, 900);
+  await enforceRateLimit(limits[1], 10, 900);
   const user = await db.user.findUnique({ where: { email } });
   const valid = await verifyPassword(user?.passwordHash ?? (await dummyHash()), password);
   if (!user || !user.passwordHash || !valid || !user.isActive) throw new DomainError(INVALID_LOGIN);
   if (!user.emailVerifiedAt) throw new DomainError("This account has not been activated. Use the invitation link that was emailed to you.");
+  await Promise.all(limits.map(refundAttempt));
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await db.authToken.deleteMany({ where: { userId: user.id, type: "PASSWORD_RESET", usedAt: null } });
   return user.id;

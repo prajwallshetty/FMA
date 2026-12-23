@@ -60,6 +60,16 @@ describe("authentication", () => {
     await expect(authenticate(actor.email, "bad", "2.2.3.1")).rejects.toThrow(/Too many/);
   });
 
+  it("never locks out someone who signs in correctly, however often", async () => {
+    const actor = await activeUser("MANAGER");
+    for (let i = 0; i < 12; i++) expect(await authenticate(actor.email, "right-password-1", "2.2.4.1")).toBe(actor.userId);
+    // Correct sign-ins do not wipe out failed ones either.
+    for (let i = 0; i < 9; i++) await authenticate(actor.email, "bad", "2.2.4.2").catch(() => {});
+    await authenticate(actor.email, "right-password-1", "2.2.4.1");
+    await authenticate(actor.email, "bad", "2.2.4.2").catch(() => {});
+    await expect(authenticate(actor.email, "right-password-1", "2.2.4.1")).rejects.toThrow(/Too many/);
+  });
+
   it("rate limits atomically under concurrency", async () => {
     const results = await Promise.all(Array.from({ length: 20 }, () => consumeRateLimit("burst", 5, 60)));
     expect(results.filter(Boolean)).toHaveLength(5);

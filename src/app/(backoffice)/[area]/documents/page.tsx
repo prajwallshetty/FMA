@@ -35,29 +35,29 @@ export default async function DocumentsPage({ params, searchParams }: AreaProps)
     <>
       <PageHeader
         title="Documents & E-Sign"
-        description="Reusable PDF templates, populated agreements, verified electronic signatures and versioned documents."
+        description="Create agreements, send them for signature and keep every file in one place."
       />
       <Tabs defaultValue="agreements" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="agreements">Agreements & E-Sign ({contracts.total})</TabsTrigger>
-          <TabsTrigger value="templates">PDF Templates ({templates.length})</TabsTrigger>
-          <TabsTrigger value="files">All Documents</TabsTrigger>
+          <TabsTrigger value="agreements">Agreements ({contracts.total})</TabsTrigger>
+          <TabsTrigger value="templates">Templates ({templates.length})</TabsTrigger>
+          <TabsTrigger value="files">All files</TabsTrigger>
         </TabsList>
 
         <TabsContent value="agreements" className="grid gap-4">
-          <Panel title="Generate & Send New Agreement / Form" description="Populate from a reusable template using student, landlord and property data.">
+          <Panel title="New agreement" description="Names, property and rent are filled in for you. You can check the PDF before it is sent.">
             <ActionForm action={createContract} submit="Generate Agreement PDF" className="sm:grid-cols-2">
               <Field name="type" label="Agreement / Document Type" options={enumOptions(ContractType, titleCase)} required />
               <Field name="title" label="Title" placeholder="e.g. Landlord Management Agreement 2026" required />
-              <Field name="templateId" label="Reusable Template (optional)" emptyOption="Use default system terms" options={templates.filter((t) => t.isActive).map((t) => ({ value: t.id, label: `${t.name} (${titleCase(t.category)})` }))} />
-              <Field name="propertyId" label="Property (optional)" emptyOption="None" options={properties.map((p) => ({ value: p.id, label: p.name }))} />
-              <Field name="studentId" label="Student (for student docs)" emptyOption="None" options={students.map((s) => ({ value: s.id, label: s.name }))} />
-              <Field name="landlordId" label="Landlord (for landlord docs)" emptyOption="None" options={landlords.map((l) => ({ value: l.id, label: l.companyName ?? l.contactName }))} />
-              <Field name="terms" label="Custom terms / placeholders (supports {{student_name}}, {{landlord_name}}, {{property_name}})" rows={4} className="sm:col-span-2" />
+              <Field name="templateId" label="Template" emptyOption="Standard text" options={templates.filter((t) => t.isActive).map((t) => ({ value: t.id, label: `${t.name} (${titleCase(t.category)})` }))} />
+              <Field name="propertyId" label="Property" emptyOption="None" options={properties.map((p) => ({ value: p.id, label: p.name }))} />
+              <Field name="studentId" label="Student" emptyOption="None" options={students.map((s) => ({ value: s.id, label: s.name }))} />
+              <Field name="landlordId" label="Landlord" emptyOption="None" options={landlords.map((l) => ({ value: l.id, label: l.companyName ?? l.contactName }))} />
+              <Field name="terms" label="Your own text instead of the template" hint="You can use {{student_name}}, {{landlord_name}} and {{property_name}}." rows={4} className="sm:col-span-2" />
             </ActionForm>
           </Panel>
 
-          <Panel title="Agreements & Signature Tracking" flush>
+          <Panel title="Agreements" flush>
             {contracts.rows.length === 0 ? (
               <EmptyState title="No agreements yet" />
             ) : (
@@ -77,17 +77,17 @@ export default async function DocumentsPage({ params, searchParams }: AreaProps)
         </TabsContent>
 
         <TabsContent value="templates" className="grid gap-4">
-          <Panel title="Upload / Create Reusable Document Template" description="Upload an existing PDF template and/or define reusable text with {{placeholders}}.">
+          <Panel title="New template" description="Write the text, upload a PDF, or both.">
             <ActionForm action={createTemplate} submit="Save Template" reset className="sm:grid-cols-2">
               <Field name="name" label="Template name" required />
               <Field name="category" label="Category" options={enumOptions(DocumentCategory, titleCase)} required />
               <Field name="description" label="Description" className="sm:col-span-2" />
-              <Field name="file" label="Existing PDF template (optional)" type="file" accept="application/pdf" className="sm:col-span-2" />
-              <Field name="bodyText" label="Template body text (supports {{student_name}}, {{landlord_name}}, {{property_name}}, {{monthly_rent}})" rows={5} className="sm:col-span-2" />
+              <Field name="file" label="PDF file" type="file" accept="application/pdf" className="sm:col-span-2" />
+              <Field name="bodyText" label="Text" hint="You can use {{student_name}}, {{landlord_name}}, {{property_name}} and {{monthly_rent}}." rows={5} className="sm:col-span-2" />
             </ActionForm>
           </Panel>
 
-          <Panel title="Saved Templates" flush>
+          <Panel title="Templates" flush>
             {templates.length === 0 ? (
               <EmptyState title="No templates saved yet" />
             ) : (

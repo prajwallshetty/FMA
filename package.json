@@ -13,6 +13,7 @@
     "test:perf": "E2E_PERF=1 playwright test performance",
     "smoke": "tsx scripts/smoke.ts",
     "verify": "tsx scripts/verify/run.ts",
+    "verify:summary": "tsx scripts/verify/summary.ts",
     "verify:send": "tsx scripts/verify/send.ts",
     "backup": "tsx scripts/backup/backup.ts",
     "restore": "tsx scripts/backup/restore.ts",

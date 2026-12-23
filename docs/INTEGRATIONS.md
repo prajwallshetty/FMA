@@ -9,12 +9,11 @@ Audience: the engineer connecting real provider accounts.
 | Stripe | `lib/integrations/payments.ts` | Yes | No |
 | E-signature | built in, `modules/contracts/service.ts` | n/a | Yes, by automated tests |
 | Resend, Microsoft 365 | `lib/integrations/email.ts` | Yes | No |
-| Twilio WhatsApp | `lib/integrations/whatsapp.ts` | Yes | No |
+| WhatsApp: Meta Cloud API or Twilio | `lib/integrations/whatsapp.ts` | Mock provider and signed sample webhooks | No |
 | Xero | `lib/integrations/accounting.ts` | Yes | No |
 | DATEV-style CSV | `lib/integrations/accounting.ts` | Yes | Needs accountant review |
 | AWS S3 | `lib/integrations/storage.ts` | Local adapter | No |
 | Google Maps embed | `components/layout/shared-lists.tsx` | Directions link | No |
-| Cleaning API | `lib/integrations/cleaning.ts` | Yes | No provider chosen |
 | Zapier, Make | `lib/integrations/automation.ts` | Yes | No |
 
 ## Stripe
@@ -26,19 +25,20 @@ Audience: the engineer connecting real provider accounts.
 
 ## E-signature
 
-Built in. No outside provider is used. Each signer opens their personal link, confirms a one-time code sent to their email address, and signs with their typed name (and a drawing if they like). See `docs/ESIGNATURE.md`.
+Built in. No outside provider is used. Each signer opens their personal link, confirms a one-time code sent to their email address, and signs with their typed name (and a drawing if they like). See [ESIGNATURE.md](ESIGNATURE.md).
 
 ## Email
 
 - Resend: `RESEND_API_KEY`, `EMAIL_FROM`, with a verified sending domain. Resend wins if both providers are configured.
 - Microsoft 365: `MS365_TENANT_ID`, `MS365_CLIENT_ID`, `MS365_CLIENT_SECRET`, `MS365_SENDER`. The app needs the `Mail.Send` application permission; restrict it to the sender mailbox.
-- Check: register, reset a password, and receive a rent reminder.
+- Check: invite a manager, reset a password, and open a private link from a real inbox.
 
-## Twilio WhatsApp
+## WhatsApp
 
-- Variables: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`.
-- Messages go only to users who opted in and have a phone number in international format.
-- **Known gap:** WhatsApp requires pre-approved templates for messages outside a 24-hour customer window. The adapter sends free-form text, which works in the Twilio sandbox but will be rejected in production until templates are approved and mapped.
+Meta's WhatsApp Business Platform or Twilio. Variables are in [.env.example](../.env.example); webhooks, templates and test mode are in [MESSAGING.md](MESSAGING.md).
+
+- WhatsApp only delivers a free message within 24 hours of the person's last message. Reminders need templates approved by WhatsApp, entered in the Notification centre's templates.
+- Check: keep test mode on, connect the account, switch test mode off, and message one phone that agreed. The history must say Delivered.
 
 ## Accounting
 
@@ -48,17 +48,12 @@ Built in. No outside provider is used. Each signer opens their personal link, co
 ## AWS S3
 
 - Variables: `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET`.
-- Keep the bucket private with Block Public Access on. The IAM user needs `s3:PutObject` and `s3:GetObject` on that bucket only.
+- Keep the bucket private with Block Public Access on. The IAM user needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on that bucket only. Delete is used when a person's data is erased.
 - S3 is required on Vercel, whose filesystem is read-only.
 
 ## Google Maps
 
 - Variable: `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY`. This one key is public by design because the embed runs in the browser. Enable only the Maps Embed API and restrict the key by HTTP referrer.
-
-## Cleaning API
-
-- Variables: `CLEANING_API_URL`, `CLEANING_API_KEY`, `CLEANING_WEBHOOK_SECRET`.
-- No public LiteLog specification was available, so this is a generic adapter: `POST {url}/tasks` with a bearer token, and an inbound `POST /api/webhooks/cleaning` with `{ eventId, externalRef, status }` signed as HMAC-SHA256 hex in `X-Signature`. Map it to the real API once the provider is chosen.
 
 ## Zapier, Make
 

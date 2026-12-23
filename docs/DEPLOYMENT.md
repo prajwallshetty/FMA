@@ -9,7 +9,7 @@ Audience: the engineer deploying and operating the system. **Nothing has been de
 | App, CDN, TLS | Vercel | Separate staging and production projects or environments |
 | Database | Neon PostgreSQL 18 | App uses the pooled URL, migrations the direct URL. `btree_gist` is available on Neon |
 | Files | Private S3 bucket | One per environment |
-| Scheduling | Vercel Cron | `vercel.json`, daily at 04:00 UTC |
+| Scheduling | Vercel Cron | `vercel.json`: daily jobs at 04:00 UTC, reminders at 08:00 UTC |
 
 ## First deployment
 
@@ -41,40 +41,44 @@ Audience: the engineer deploying and operating the system. **Nothing has been de
 
 ## Releases
 
-1. CI must pass: types, lint, unit and integration tests, audit, build, end-to-end tests.
-2. Deploy to staging, run the acceptance list below.
-3. Back up production.
-4. Apply migrations with `npm run db:migrate`. This is deliberately a separate, explicit step: it is not part of the Vercel build, because preview builds could otherwise migrate a shared database. Review any destructive migration and get approval before running it.
-5. Promote the build.
+`Development → Staging → Production`. Nothing goes to production that has not passed on staging.
+
+1. CI passes on the commit: types, lint, secret scan, audit, build, unit, integration, browser, phone, accessibility and performance tests (`npm run verify`).
+2. **Rehearse the migrations on a copy.** Restore last night's production backup into a scratch database ([BACKUP.md](BACKUP.md)) and run `npm run db:migrate` against it. For the first release also open the app against that copy and compare a few students, balances and deposits.
+3. Deploy to staging. Run `npm run smoke -- https://staging-address`, press **Run deployment checks** in Settings → System verification, and do the list below.
+4. Back up production and check that the restore drill passed.
+5. Apply the migrations with `npm run db:migrate`. This is a separate step and never part of a build. Read [DATABASE.md](DATABASE.md) first. Get approval for anything that removes data.
+6. Promote the build. Run `npm run smoke` and the deployment checks again, on production.
+7. If something is wrong, promote the previous build. If a migration ran, see "Go back" in [DATABASE.md](DATABASE.md).
 
 ## Staging acceptance
 
-- Each of the five roles signs in and sees the right dashboard.
-- Complete the student journey from registration to a paid invoice.
-- Complete a cleaning task on a real phone and upload a camera photo.
-- Resolve a maintenance request with a completion photo.
-- Confirm one failed payment and one replayed webhook leave balances correct.
-- Download a receipt, a signed contract, and CSV and PDF reports.
-- Trigger `/api/cron/daily` with the secret and confirm the jobs in Settings → Integrations.
+- An admin and a manager sign in and see the right dashboard and properties.
+- A student applies, gets approved, gets a room, signs, and the landlord signs.
+- Record a part payment and the rest. Download both receipts and the signed agreement.
+- Finish a cleaning turn on a real phone with a camera photo, and verify it.
+- Report, assign and resolve a maintenance request with photos.
+- Check a student in and out, and settle the deposit.
+- With Stripe connected: one failed payment and one repeated webhook leave the balance right.
+- Call `/api/cron/daily` with the secret and look at the jobs in Settings → Integrations.
+
+Record each result in System verification.
 
 ## Backups and recovery
 
-- Primary: enable the provider's point-in-time recovery with at least 14 days of retention.
-- Secondary: [.github/workflows/backup.yml](../.github/workflows/backup.yml) runs a nightly `pg_dump` to S3 when its secrets are set. Use a separate bucket with versioning.
-- Files: enable S3 versioning.
-- Restore: `pg_restore --clean --no-owner --dbname "$TARGET_URL" sams-<timestamp>.dump`. Rehearse this on a scratch database before go-live and on a regular schedule. Neither the workflow nor a restore has been exercised yet.
+See [BACKUP.md](BACKUP.md). Set it up before the first real record goes in.
 
 ## Monitoring
 
 - `/api/health` checks database connectivity. Point an uptime monitor at it.
 - Logs are structured JSON with secrets redacted. `src/instrumentation.ts` logs unhandled errors. Add a Vercel log drain to your alerting tool. No error-tracking service is connected, to avoid choosing a vendor for you.
-- Alert on: `"level":"error"`, `Overpayment needs manual refund`, failed `JobRun` rows and `FAILED` webhook events.
+- Alert on: `"level":"error"`, `Overpayment needs manual refund`, failed `JobRun` rows, `FAILED` webhook events, and a failed "Nightly backup and restore drill" workflow.
 
 ## Operating limits
 
 - Uploads are capped at 4 MB by Vercel's request size limit.
 - Each server instance opens up to 10 database connections. Serverless scale-out needs a pooler.
-- The login rate limit keys on `x-forwarded-for`. Vercel sets this header itself. Behind any other proxy, make sure the proxy overwrites it, or the per-IP limit can be bypassed. The per-account limit still applies.
+- Sign-in limits use the visitor's address. Vercel provides it. Anywhere else, run the app behind a proxy that adds to `X-Forwarded-For`, and set `TRUSTED_PROXY_COUNT` if there is more than one.
 - The per-account limit also means someone can lock an account out for 15 minutes by guessing wrongly on purpose.
 - Vercel's Hobby plan only runs daily crons, which this schedule respects, and limits function duration. Use Pro for production.
 
@@ -83,6 +87,6 @@ Audience: the engineer deploying and operating the system. **Nothing has been de
 These are not engineering tasks and block real use:
 
 - Legal review of the rental agreement template. It is placeholder text.
-- Decisions on the open questions in [ARCHITECTURE.md](ARCHITECTURE.md#10-missing-requirements-and-assumptions).
-- GDPR: privacy notice, data-processing agreements, retention and erasure policy. Student identity documents are special care data.
+- Everything listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+- GDPR: privacy notice, data-processing agreements and retention periods. See [SECURITY.md](SECURITY.md#gdpr).
 - An independent penetration test. The security review here was performed by the same author as the code.
