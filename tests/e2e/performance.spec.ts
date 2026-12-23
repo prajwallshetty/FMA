@@ -61,10 +61,14 @@ test("Lighthouse on a phone: performance, accessibility and best practices", asy
   const dir = mkdtempSync(path.join(tmpdir(), "fma-lh-"));
   const low: string[] = [];
   for (const [name, url, headers] of [["login", "/login", {}], ["apply", "/apply", {}], ["dashboard", "/admin/dashboard", { Cookie: `sams_session=${cookie.value}` }], ["students", "/admin/students", { Cookie: `sams_session=${cookie.value}` }]] as const) {
+    // The connection and processor are really slowed down (slow 4G, 4x slower).
+    // Lighthouse's default only calculates that from a fast load. It assumes that
+    // content shown after a skeleton waited for every script, which jumps between
+    // 0.8 and 3.6 seconds for the same page.
     // One run swings by 15 points on a shared machine, so this is the median of three.
     const runs = [1, 2, 3].map((i) => {
       const out = path.join(dir, `${name}-${i}.json`);
-      execFileSync("npx", ["--yes", LIGHTHOUSE, `${baseURL}${url}`, "--quiet", "--output=json", `--output-path=${out}`, "--only-categories=performance,accessibility,best-practices", `--extra-headers=${JSON.stringify(headers)}`, "--chrome-flags=--headless=new --no-sandbox"], {
+      execFileSync("npx", ["--yes", LIGHTHOUSE, `${baseURL}${url}`, "--quiet", "--throttling-method=devtools", "--output=json", `--output-path=${out}`, "--only-categories=performance,accessibility,best-practices", `--extra-headers=${JSON.stringify(headers)}`, "--chrome-flags=--headless=new --no-sandbox"], {
         env: { ...process.env, ...(process.env.CHROMIUM_PATH ? { CHROME_PATH: process.env.CHROMIUM_PATH } : {}) },
         stdio: "pipe",
       });
@@ -75,7 +79,7 @@ test("Lighthouse on a phone: performance, accessibility and best practices", asy
     const score = (key: string) => runs.map((r) => Math.round(r.categories[key].score * 100)).sort((x, y) => x - y)[1];
     const scores = { performance: score("performance"), accessibility: score("accessibility"), "best-practices": score("best-practices") };
     const failing = new Set(runs.flatMap((r) => Object.values(r.audits as Record<string, { id: string; score: number | null; scoreDisplayMode: string }>).filter((x) => x.scoreDisplayMode === "binary" && x.score === 0).map((x) => x.id)));
-    console.log(`LIGHTHOUSE ${url} ${JSON.stringify(scores)} runs ${runs.map((r) => Math.round(r.categories.performance.score * 100)).join("/")} LCP ${runs[1].audits["largest-contentful-paint"].displayValue} failing: ${[...failing].join(", ") || "none"}`);
+    console.log(`LIGHTHOUSE ${url} ${JSON.stringify(scores)} runs ${runs.map((r) => Math.round(r.categories.performance.score * 100)).join("/")} LCP ${runs.map((r) => r.audits["largest-contentful-paint"].displayValue).join("/")} TBT ${runs.map((r) => r.audits["total-blocking-time"].displayValue).join("/")} failing: ${[...failing].join(", ") || "none"}`);
     if (scores.performance < 80 || scores.accessibility < 95 || scores["best-practices"] < 90) low.push(`${url} ${JSON.stringify(scores)}`);
   }
   expect(low).toEqual([]);

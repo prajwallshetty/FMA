@@ -88,7 +88,7 @@ export function Kpi({ label, value, hint, href, tone = "default", icon: IconGlyp
   );
   const className = "group/kpi block rounded-2xl border border-border bg-card p-4 shadow-card";
   return href ? (
-    <Link href={href} className={cn(className, "transition-colors hover:border-brand/45")}>
+    <Link prefetch={false} href={href} className={cn(className, "transition-colors hover:border-brand/45")}>
       {body}
     </Link>
   ) : (

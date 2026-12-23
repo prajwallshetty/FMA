@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { BedDouble, ClipboardList, CreditCard, DoorOpen, FileSignature, LogIn, LogOut, Sparkles, TriangleAlert, Wallet, Wrench } from "lucide-react";
 import { AutoSubmitSelect, ActionButton } from "@/components/forms/form";
 import { DonutChart, StatusBars, TrendChart } from "@/components/charts/lazy";
@@ -98,125 +99,139 @@ export default async function DashboardPage({ params, searchParams }: AreaProps)
         </div>
       </div>
 
-      <KpiGrid>
-        <Kpi label="Rent collected" value={formatMoney(kpis.revenue, currency)} hint="In the selected period" href={`${base}/payments`} icon={Wallet} tone="success" />
-        <Kpi label="Maintenance requests" value={kpis.maintenanceOpen} hint={`${kpis.urgent} high priority`} href={`${base}/maintenance`} icon={Wrench} tone={kpis.urgent ? "warning" : "default"} />
-        <Kpi label="Cleaning done" value={`${kpis.cleaningDone}/${kpis.cleaningAll}`} hint={`${kpis.cleaningRate}% in the selected period`} href={`${base}/cleaning`} icon={Sparkles} tone="brand" />
-        <Kpi label="Open agreements" value={kpis.pendingAgreements} hint="Drafted or awaiting signature" href={`${base}/documents`} icon={FileSignature} tone="navy" />
-      </KpiGrid>
+      {/* Each section becomes interactive on its own. In one piece, that work
+          freezes a slow phone for half a second. */}
+      <Suspense>
+        <KpiGrid>
+          <Kpi label="Rent collected" value={formatMoney(kpis.revenue, currency)} hint="In the selected period" href={`${base}/payments`} icon={Wallet} tone="success" />
+          <Kpi label="Maintenance requests" value={kpis.maintenanceOpen} hint={`${kpis.urgent} high priority`} href={`${base}/maintenance`} icon={Wrench} tone={kpis.urgent ? "warning" : "default"} />
+          <Kpi label="Cleaning done" value={`${kpis.cleaningDone}/${kpis.cleaningAll}`} hint={`${kpis.cleaningRate}% in the selected period`} href={`${base}/cleaning`} icon={Sparkles} tone="brand" />
+          <Kpi label="Open agreements" value={kpis.pendingAgreements} hint="Drafted or awaiting signature" href={`${base}/documents`} icon={FileSignature} tone="navy" />
+        </KpiGrid>
+      </Suspense>
 
-      <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Panel title="Rent collected" description="Last 12 months" className="lg:col-span-2">
-          <TrendChart data={data.revenueTrend} dataKey="revenue" kind={{ type: "money", currency }} />
-        </Panel>
-        <Panel title="Occupancy today" description={`${kpis.properties} ${kpis.properties === 1 ? "property" : "properties"}, ${kpis.rooms} rooms`}>
-          <DonutChart
-            centerValue={`${kpis.occupancy}%`}
-            centerLabel="Occupied"
-            slices={[
-              { key: "occupied", label: "Occupied beds", value: kpis.occupied },
-              { key: "available", label: "Free beds", value: kpis.available },
-            ]}
-          />
-        </Panel>
-      </div>
+      <Suspense>
+        <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
+          <Panel title="Rent collected" description="Last 12 months" className="lg:col-span-2">
+            <TrendChart data={data.revenueTrend} dataKey="revenue" kind={{ type: "money", currency }} />
+          </Panel>
+          <Panel title="Occupancy today" description={`${kpis.properties} ${kpis.properties === 1 ? "property" : "properties"}, ${kpis.rooms} rooms`}>
+            <DonutChart
+              centerValue={`${kpis.occupancy}%`}
+              centerLabel="Occupied"
+              slices={[
+                { key: "occupied", label: "Occupied beds", value: kpis.occupied },
+                { key: "available", label: "Free beds", value: kpis.available },
+              ]}
+            />
+          </Panel>
+        </div>
+      </Suspense>
 
-      <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Panel title="Applications to review" flush actions={<LinkButton href={`${base}/applications`} variant="ghost" size="sm">See all</LinkButton>}>
-          {todayActivities.approvals.length === 0 ? <EmptyState title="Nothing waiting" icon={ClipboardList} /> : (
-            <ul>
-              {todayActivities.approvals.map((a) => (
-                <li key={a.id}><ListRow href={`${base}/applications/${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={a.property?.name ?? "Any property"} trailing={<StatusBadge status={a.status} />} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Upcoming check-ins" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
-          {todayActivities.upcomingCheckIns.length === 0 ? <EmptyState title="No arrivals" icon={LogIn} /> : (
-            <ul>
-              {todayActivities.upcomingCheckIns.map((a) => (
-                <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkin&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.startDate)}</span>} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Upcoming check-outs" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
-          {todayActivities.upcomingCheckOuts.length === 0 ? <EmptyState title="No departures" icon={LogOut} /> : (
-            <ul>
-              {todayActivities.upcomingCheckOuts.map((a) => (
-                <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkout&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.endDate)}</span>} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
+      <Suspense>
+        <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
+          <Panel title="Applications to review" flush actions={<LinkButton href={`${base}/applications`} variant="ghost" size="sm">See all</LinkButton>}>
+            {todayActivities.approvals.length === 0 ? <EmptyState title="Nothing waiting" icon={ClipboardList} /> : (
+              <ul>
+                {todayActivities.approvals.map((a) => (
+                  <li key={a.id}><ListRow href={`${base}/applications/${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={a.property?.name ?? "Any property"} trailing={<StatusBadge status={a.status} />} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Upcoming check-ins" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
+            {todayActivities.upcomingCheckIns.length === 0 ? <EmptyState title="No arrivals" icon={LogIn} /> : (
+              <ul>
+                {todayActivities.upcomingCheckIns.map((a) => (
+                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkin&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.startDate)}</span>} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Upcoming check-outs" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
+            {todayActivities.upcomingCheckOuts.length === 0 ? <EmptyState title="No departures" icon={LogOut} /> : (
+              <ul>
+                {todayActivities.upcomingCheckOuts.map((a) => (
+                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkout&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.endDate)}</span>} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </Suspense>
 
-      <div className="mb-4 grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Panel title="Rent due and overdue" flush>
-          {rentDue.length === 0 ? <EmptyState title="No rent due this week" icon={CreditCard} /> : (
-            <ul>
-              {rentDue.map((inv) => (
-                <li key={inv.id}><ListRow href={`${base}/rent?q=${inv.number}`} title={inv.student.name} meta={`${formatMoney(inv.amount - inv.amountPaid, inv.currency)} · due ${formatDate(inv.dueDate)}`} trailing={<StatusBadge status={inv.status} />} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Awaiting signature" flush>
-          {todayActivities.awaitingContracts.length === 0 ? <EmptyState title="Nothing to sign" icon={FileSignature} /> : (
-            <ul>
-              {todayActivities.awaitingContracts.map((c) => (
-                <li key={c.id}><ListRow href={`${base}/contracts/${c.id}`} title={c.student?.name ?? c.landlord?.contactName ?? c.title} meta={c.title} trailing={<StatusBadge status={c.status} />} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Cleaning due" flush>
-          {todayActivities.todaysCleaning.length === 0 ? <EmptyState title="No cleaning due" icon={Sparkles} /> : (
-            <ul>
-              {todayActivities.todaysCleaning.map((t) => (
-                <li key={t.id}><ListRow href={`${base}/cleaning/${t.id}`} title={t.title} meta={`${t.student?.name ?? "Unassigned"} · ${t.property.name}`} trailing={<StatusBadge status={t.status} />} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Open maintenance" flush>
-          {todayActivities.openMaintenanceList.length === 0 ? <EmptyState title="No open requests" icon={Wrench} /> : (
-            <ul>
-              {todayActivities.openMaintenanceList.map((m) => (
-                <li key={m.id}><ListRow href={`${base}/maintenance/${m.id}`} title={m.title} meta={m.property.name} trailing={<StatusBadge status={m.priority} />} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
+      <Suspense>
+        <div className="mb-4 grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Panel title="Rent due and overdue" flush>
+            {rentDue.length === 0 ? <EmptyState title="No rent due this week" icon={CreditCard} /> : (
+              <ul>
+                {rentDue.map((inv) => (
+                  <li key={inv.id}><ListRow href={`${base}/rent?q=${inv.number}`} title={inv.student.name} meta={`${formatMoney(inv.amount - inv.amountPaid, inv.currency)} · due ${formatDate(inv.dueDate)}`} trailing={<StatusBadge status={inv.status} />} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Awaiting signature" flush>
+            {todayActivities.awaitingContracts.length === 0 ? <EmptyState title="Nothing to sign" icon={FileSignature} /> : (
+              <ul>
+                {todayActivities.awaitingContracts.map((c) => (
+                  <li key={c.id}><ListRow href={`${base}/contracts/${c.id}`} title={c.student?.name ?? c.landlord?.contactName ?? c.title} meta={c.title} trailing={<StatusBadge status={c.status} />} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Cleaning due" flush>
+            {todayActivities.todaysCleaning.length === 0 ? <EmptyState title="No cleaning due" icon={Sparkles} /> : (
+              <ul>
+                {todayActivities.todaysCleaning.map((t) => (
+                  <li key={t.id}><ListRow href={`${base}/cleaning/${t.id}`} title={t.title} meta={`${t.student?.name ?? "Unassigned"} · ${t.property.name}`} trailing={<StatusBadge status={t.status} />} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Open maintenance" flush>
+            {todayActivities.openMaintenanceList.length === 0 ? <EmptyState title="No open requests" icon={Wrench} /> : (
+              <ul>
+                {todayActivities.openMaintenanceList.map((m) => (
+                  <li key={m.id}><ListRow href={`${base}/maintenance/${m.id}`} title={m.title} meta={m.property.name} trailing={<StatusBadge status={m.priority} />} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </Suspense>
 
-      <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Panel title="Occupancy trend" description="Month end, last 12 months" className="lg:col-span-2"><TrendChart data={data.occupancyTrend} dataKey="occupancy" kind={{ type: "percent" }} /></Panel>
-        <Panel title="Invoices by status" description="Due in the selected period">
-          {data.paymentStatus.length ? <StatusBars data={data.paymentStatus} /> : <EmptyState title="No invoices in this period" />}
-        </Panel>
-      </div>
+      <Suspense>
+        <div className="mb-4 grid gap-3 sm:gap-4 lg:grid-cols-3">
+          <Panel title="Occupancy trend" description="Month end, last 12 months" className="lg:col-span-2"><TrendChart data={data.occupancyTrend} dataKey="occupancy" kind={{ type: "percent" }} /></Panel>
+          <Panel title="Invoices by status" description="Due in the selected period">
+            {data.paymentStatus.length ? <StatusBars data={data.paymentStatus} /> : <EmptyState title="No invoices in this period" />}
+          </Panel>
+        </div>
+      </Suspense>
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
-        <Panel title="Recent payments" flush actions={<LinkButton href={`${base}/payments`} variant="ghost" size="sm">See all</LinkButton>}>
-          {data.recentPayments.length === 0 ? <EmptyState title="No payments yet" icon={CreditCard} /> : (
-            <ul>
-              {data.recentPayments.map((p) => (
-                <li key={p.id}><ListRow icon={<Avatar name={p.student.name} />} title={p.student.name} meta={p.invoice.number} trailing={<span className="tabular text-sm font-bold text-primary">{formatMoney(p.amount, p.currency)}</span>} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Recent activity" flush>
-          {data.activity.length === 0 ? <EmptyState title="No activity yet" /> : (
-            <ul>
-              {data.activity.map((a) => (
-                <li key={a.id}><ListRow title={titleCase(a.action.replace(/[._]/g, " "))} meta={`${a.actorLabel} · ${formatDateTime(a.createdAt, settings.timeZone)}`} /></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
+      <Suspense>
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+          <Panel title="Recent payments" flush actions={<LinkButton href={`${base}/payments`} variant="ghost" size="sm">See all</LinkButton>}>
+            {data.recentPayments.length === 0 ? <EmptyState title="No payments yet" icon={CreditCard} /> : (
+              <ul>
+                {data.recentPayments.map((p) => (
+                  <li key={p.id}><ListRow icon={<Avatar name={p.student.name} />} title={p.student.name} meta={p.invoice.number} trailing={<span className="tabular text-sm font-bold text-primary">{formatMoney(p.amount, p.currency)}</span>} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Recent activity" flush>
+            {data.activity.length === 0 ? <EmptyState title="No activity yet" /> : (
+              <ul>
+                {data.activity.map((a) => (
+                  <li key={a.id}><ListRow title={titleCase(a.action.replace(/[._]/g, " "))} meta={`${a.actorLabel} · ${formatDateTime(a.createdAt, settings.timeZone)}`} /></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </Suspense>
     </>
   );
 }
