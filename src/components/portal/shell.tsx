@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ShieldAlert } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
+import { LegalLinks } from "@/components/layout/legal";
 import { Panel } from "@/components/layout/page";
 
 /** Frame shared by the student and landlord portals. */
@@ -20,7 +21,7 @@ export function PortalShell({ organization, title, badge, children }: { organiza
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-6">{children}</main>
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted-foreground sm:px-6">This page opens with your personal link. Keep the link private.</footer>
+      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted-foreground sm:px-6">This page opens with your personal link. Keep the link private.<LegalLinks /></footer>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { ActionForm, CheckField, Field } from "@/components/forms/form";
+import { ActionForm, CheckField, ConsentField, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { backOffice } from "@/lib/backoffice";
 import { getSettings } from "@/lib/settings";
+import { updateLegalTexts, updateRetention } from "@/modules/privacy/actions";
 import { updateApplicationFormConfig, updateSettings } from "@/modules/users/actions";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -67,6 +68,23 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
                 </tbody>
               </table>
             </div>
+          </ActionForm>
+        </Panel>
+
+        <Panel title="How long personal data is kept" description="In months. 0 keeps it until someone erases it by hand. Agree on these periods with your lawyer first: erasing cannot be undone. Invoices, payments and signed agreements always stay." className="max-w-4xl">
+          <ActionForm action={updateRetention} submit="Save periods" className="sm:grid-cols-2">
+            <Field name="retentionApplicantMonths" label="Applicants who never moved in" type="number" min={0} max={120} defaultValue={s.retentionApplicantMonths} required hint="Counted from the last change to a rejected or cancelled application." />
+            <Field name="retentionFormerMonths" label="Former residents" type="number" min={0} max={120} defaultValue={s.retentionFormerMonths} required hint="Counted from the end of the last stay. Unpaid rent or an open deposit keeps the record." />
+            <Field name="retentionMessageMonths" label="Text of messages and notifications" type="number" min={0} max={120} defaultValue={s.retentionMessageMonths} required />
+            <Field name="retentionIpMonths" label="Internet addresses in the audit log" type="number" min={0} max={120} defaultValue={s.retentionIpMonths} required />
+            <div className="sm:col-span-2"><ConsentField name="confirmed" label="I know that data which is already older than this will be erased, starting tonight." /></div>
+          </ActionForm>
+        </Panel>
+
+        <Panel title="Legal texts" description="Shown at /privacy and /imprint, and linked from the application form, the sign-in page and the personal pages. Empty texts are not linked. Both are required by law in Germany; have your lawyer write them." className="max-w-4xl">
+          <ActionForm action={updateLegalTexts} submit="Save texts">
+            <Field name="privacyNotice" label="Privacy notice" rows={10} defaultValue={s.privacyNotice} />
+            <Field name="imprint" label="Imprint" rows={6} defaultValue={s.imprint} />
           </ActionForm>
         </Panel>
       </div>

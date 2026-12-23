@@ -92,6 +92,11 @@ export async function erasureBlockers(person: Person, id: string): Promise<strin
 
 export async function erasePersonalData(actor: Actor, person: Person, id: string) {
   assertAdmin(actor);
+  await erase(actor, person, id);
+}
+
+/** Without a permission check: for erasePersonalData and the retention job only. */
+export async function erase(actor: Actor | "system", person: Person, id: string) {
   const record = person === "student" ? await db.student.findUnique({ where: { id } }) : await db.landlord.findUnique({ where: { id } });
   if (!record) throw new NotFoundError();
   if (record.erasedAt) throw new ConflictError("This person's data has already been erased.");

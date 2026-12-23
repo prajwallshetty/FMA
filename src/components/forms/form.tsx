@@ -4,6 +4,7 @@ import { createContext, startTransition, useActionState, useContext, useEffect, 
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { shrinkChosenPhotos } from "@/lib/shrink-photo";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +92,7 @@ type FieldProps = {
   inputMode?: "numeric" | "decimal" | "tel" | "email";
   step?: string;
   min?: string | number;
+  max?: string | number;
   accept?: string;
   capture?: "environment";
   multiple?: boolean;
@@ -122,7 +124,7 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
       ) : rows ? (
         <Textarea {...shared} rows={rows} defaultValue={defaultValue ?? ""} required={rest.required} placeholder={rest.placeholder} />
       ) : (
-        <Input {...shared} {...rest} type={type} defaultValue={type === "file" ? undefined : (defaultValue ?? "")} />
+        <Input {...shared} {...rest} onChange={type === "file" ? (e) => void shrinkChosenPhotos(e.currentTarget) : undefined} type={type} defaultValue={type === "file" ? undefined : (defaultValue ?? "")} />
       )}
       {(error || hint) && <p id={`${id}-note`} className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>{error ?? hint}</p>}
     </div>

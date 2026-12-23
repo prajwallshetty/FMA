@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { BedDouble, ShieldCheck, Sparkles } from "lucide-react";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { LegalLinks } from "@/components/layout/legal";
 import { getActor } from "@/lib/auth/session";
 import { ROLE_HOME } from "@/lib/permissions/actor";
 
@@ -51,6 +52,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           </div>
           <div className="rounded-3xl border border-border bg-card p-6 shadow-card sm:p-7">{children}</div>
           <p className="mt-6 text-center text-xs text-muted-foreground">Find Me Accommodation · The Right Provider</p>
+          <LegalLinks />
         </div>
       </main>
     </div>

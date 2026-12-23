@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/database/client";
-import { isoDate, todayIn } from "@/lib/format";
+import { isoDate, titleCase, todayIn } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
 import { findEndingStays, runAutomations } from "@/modules/automation/engine";
@@ -9,8 +9,9 @@ import { closeAllocation } from "@/modules/allocations/service";
 import { generateDueCleaningTasks, markMissedCleaning } from "@/modules/cleaning/service";
 import { expireContracts } from "@/modules/contracts/service";
 import { expireInvitations } from "@/modules/invitations/service";
-import { deliverNotifications } from "@/modules/notifications/service";
+import { deliverNotifications, notifyManagers } from "@/modules/notifications/service";
 import { generateInvoices, processOverdue } from "@/modules/rent/service";
+import { applyRetention } from "@/modules/privacy/retention";
 import type { Prisma } from "@/generated/prisma/client";
 
 async function endDueAllocations(today: Date) {
@@ -48,6 +49,7 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "expire-contracts": () => expireContracts(),
   "expire-invitations": () => expireInvitations(),
   "deliver-notifications": () => deliverNotifications(500),
+  "apply-retention": () => applyRetention(),
   cleanup,
 };
 
@@ -70,6 +72,7 @@ export async function runJob(name: string, today: Date, options: { force?: boole
       where: { job_periodKey: { job: name, periodKey } },
       data: { status: "FAILED", error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error", finishedAt: new Date() },
     });
+    await tellAdmins(`job-failed:${name}:${isoDate(today)}`, "A daily job failed", `"${titleCase(name.replaceAll("-", "_"))}" did not finish. It is tried again with the next run. The reason is shown under Settings, Integrations.`);
     return { job: name, failed: true };
   }
 }
@@ -93,6 +96,35 @@ export async function runDueAutomations(now = new Date()) {
     await db.jobRun.update({ where: { id: run.id }, data: { status: "FAILED", error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error", finishedAt: new Date() } });
     return { failed: true };
   }
+}
+
+export const MAX_JOB_AGE_HOURS = 26;
+
+/** What is wrong with the last run of a job, or null when it is fine. */
+export async function jobProblem(job: string, now = new Date()) {
+  const last = await db.jobRun.findFirst({ where: { job }, orderBy: { startedAt: "desc" } });
+  if (!last) return "never ran";
+  if (last.status !== "SUCCEEDED") return `last run ${last.status.toLowerCase()}`;
+  const hours = Math.round((now.getTime() - last.startedAt.getTime()) / 3_600_000);
+  return hours > MAX_JOB_AGE_HOURS ? `last ran ${hours} hours ago` : null;
+}
+
+/** The hourly job looks after the daily ones: if they stop, invoices stop, and nobody would see it. */
+export async function watchDailyJobs(now = new Date()) {
+  // A new system has nothing to watch until the first night.
+  if ((await db.jobRun.count({ where: { job: { in: JOB_NAMES } } })) === 0) return { late: 0 };
+  const problems = (await Promise.all(JOB_NAMES.map(async (job) => ({ job, problem: await jobProblem(job, now) })))).filter((j) => j.problem);
+  // A job that failed has already been reported. This is about jobs nobody started.
+  const late = problems.filter((j) => j.problem!.includes("ago"));
+  if (late.length > 0) {
+    await tellAdmins(`jobs-late:${isoDate(now)}`, "The daily jobs have stopped", `${late.length} of ${JOB_NAMES.length} daily jobs have not run for more than a day. Invoices, overdue rent and cleaning turns depend on them. Check the scheduler of your hosting.`);
+  }
+  return { late: late.length };
+}
+
+/** Never lets a problem with telling people become a second problem. */
+async function tellAdmins(dedupeKey: string, title: string, body: string) {
+  await notifyManagers(null, { type: "system.alert", title, body, link: "/bo/settings/integrations", dedupeKey, whatsapp: false }).catch((error) => logger.error("Admins could not be told about a problem", { title, error }));
 }
 
 export const recentJobRuns = () => Promise.all([

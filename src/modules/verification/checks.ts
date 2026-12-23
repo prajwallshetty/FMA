@@ -7,8 +7,9 @@ import { appUrl, env, sandboxAllowed } from "@/lib/env";
 import { getEmailProvider } from "@/lib/integrations/email";
 import { getPaymentGateway } from "@/lib/integrations/payments";
 import { getStorage } from "@/lib/integrations/storage";
+import { getSettings } from "@/lib/settings";
 import { getWhatsAppProvider } from "@/lib/integrations/whatsapp";
-import { JOB_NAMES } from "@/modules/jobs/service";
+import { JOB_NAMES, jobProblem, MAX_JOB_AGE_HOURS } from "@/modules/jobs/service";
 import { whatsappConfig } from "@/modules/messaging/service";
 
 // Checks of the system that is running right now. BLOCKED means something
@@ -31,14 +32,6 @@ export const runningCommit = () => env("VERCEL_GIT_COMMIT_SHA") ?? env("APP_COMM
 
 const isProduction = () => environmentName() === "Production";
 const hoursAgo = (date: Date) => Math.round((Date.now() - date.getTime()) / 3_600_000);
-const MAX_JOB_AGE_HOURS = 26;
-
-async function lastRunOk(job: string) {
-  const last = await db.jobRun.findFirst({ where: { job }, orderBy: { startedAt: "desc" } });
-  if (!last) return "never ran";
-  if (last.status !== "SUCCEEDED") return `last run ${last.status.toLowerCase()}`;
-  return hoursAgo(last.startedAt) > MAX_JOB_AGE_HOURS ? `last ran ${hoursAgo(last.startedAt)} hours ago` : null;
-}
 
 export const CHECKS: Record<string, () => Promise<CheckOutcome>> = {
   async database() {
@@ -92,13 +85,13 @@ export const CHECKS: Record<string, () => Promise<CheckOutcome>> = {
   },
 
   async jobs() {
-    const problems = (await Promise.all(JOB_NAMES.map(async (job) => [job, await lastRunOk(job)] as const))).filter(([, problem]) => problem);
+    const problems = (await Promise.all(JOB_NAMES.map(async (job) => [job, await jobProblem(job)] as const))).filter(([, problem]) => problem);
     if (problems.length === JOB_NAMES.length && problems.every(([, p]) => p === "never ran")) return notTested("The daily jobs have never run here.");
     return problems.length === 0 ? pass(`All ${JOB_NAMES.length} daily jobs succeeded within ${MAX_JOB_AGE_HOURS} hours.`) : fail(problems.map(([job, problem]) => `${job}: ${problem}`).join("; "));
   },
 
   async reminders() {
-    const problem = await lastRunOk("send-reminders");
+    const problem = await jobProblem("send-reminders");
     if (problem === "never ran") return notTested("The reminder job has never run here.");
     return problem ? fail(`Reminder job: ${problem}.`) : pass(`The reminder job succeeded within ${MAX_JOB_AGE_HOURS} hours.`);
   },
@@ -112,6 +105,13 @@ export const CHECKS: Record<string, () => Promise<CheckOutcome>> = {
     ]);
     if (failed > 0) return fail(`${provider} is connected, but ${failed} emails failed in the last 7 days.`);
     return sent > 0 ? pass(`${provider} accepted ${sent} emails in the last 7 days and none failed.`) : notTested(`${provider} is connected but no email has been sent yet.`);
+  },
+
+  async legal() {
+    const { privacyNotice, imprint } = await getSettings();
+    const missing = [...(privacyNotice ? [] : ["privacy notice"]), ...(imprint ? [] : ["imprint"])];
+    if (missing.length === 0) return pass("The privacy notice and the imprint are published. A lawyer has to confirm what they say.");
+    return isProduction() ? fail(`Not published: ${missing.join(" and ")}.`) : blocked(`Not published: ${missing.join(" and ")}. The client's lawyer has to provide the text.`);
   },
 
   async payments() {

@@ -405,3 +405,55 @@ test("automation: admin builds a rule, previews it, switches it on and sees the 
   await expect(page.getByText("Heating problem at Spree Campus House").first()).toBeVisible();
   expect(problems, problems.join("\n")).toEqual([]);
 });
+
+test("a photo straight from a phone is made smaller before it is sent", async ({ page }) => {
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin/maintenance/new");
+  // Noise does not compress, so this is as heavy as a real photo: far above the 4 MB limit.
+  const heavy = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext("2d")!;
+    const image = context.createImageData(4000, 3000);
+    for (let i = 0; i < image.data.length; i++) image.data[i] = i % 4 === 3 ? 255 : Math.random() * 60 + ((i / 16000) % 190);
+    context.putImageData(image, 0, 0);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/jpeg", 0.95));
+    const reader = new FileReader();
+    return new Promise<string>((resolve) => { reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.readAsDataURL(blob); });
+  });
+  const buffer = Buffer.from(heavy, "base64");
+  expect(buffer.length).toBeGreaterThan(5 * 1024 * 1024);
+  const input = page.getByLabel("Photograph");
+  await input.setInputFiles({ name: "IMG_0001.jpeg", mimeType: "image/jpeg", buffer });
+  await expect.poll(() => input.evaluate((el: HTMLInputElement) => el.files![0].size)).toBeLessThan(4 * 1024 * 1024);
+  expect(await input.evaluate((el: HTMLInputElement) => el.files![0].name)).toBe("IMG_0001.jpg");
+  await expect.poll(() => input.evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(true);
+});
+
+test("legal texts appear for the public once an admin has filled them in", async ({ page, browser, baseURL }) => {
+  const visitor = await (await browser.newContext({ baseURL })).newPage();
+  expect((await visitor.goto("/privacy"))!.status()).toBe(404);
+  await visitor.goto("/apply");
+  await expect(visitor.getByRole("link", { name: /privacy notice/i })).toHaveCount(0);
+
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin/settings");
+  await page.getByLabel("Privacy notice").fill("We keep your application for six months.\n<script>alert(1)</script>");
+  await page.getByLabel("Imprint").fill("Example GmbH, Berlin");
+  await page.getByRole("button", { name: "Save texts" }).click();
+  await toast(page, "Legal texts saved.");
+
+  await visitor.goto("/apply");
+  await expect(visitor.getByRole("link", { name: /privacy notice/i }).first()).toBeVisible();
+  expect((await visitor.goto("/privacy"))!.status()).toBe(200);
+  await expect(visitor.getByText("<script>alert(1)</script>")).toBeVisible(); // shown as text, never run
+  await visitor.goto("/imprint");
+  await expect(visitor.getByText("Example GmbH, Berlin")).toBeVisible();
+  await visitor.context().close();
+
+  await page.getByLabel("Privacy notice").fill("");
+  await page.getByLabel("Imprint").fill("");
+  await page.getByRole("button", { name: "Save texts" }).click();
+  await expect.poll(async () => (await page.request.get("/privacy")).status()).toBe(404);
+});

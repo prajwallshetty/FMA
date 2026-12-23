@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ActionForm, ConsentField, Field } from "@/components/forms/form";
+import { LegalLinks } from "@/components/layout/legal";
 import { Panel } from "@/components/layout/page";
 import { enumOptions } from "@/components/tables/data-table";
 import { titleCase } from "@/lib/format";
@@ -124,10 +125,16 @@ export default async function PublicApplicationPage({
                 </div>
               )}
               {on("message") && <Field name="message" label={fields.get("message")?.label ?? "Additional notes"} rows={3} required={req("message")} className="sm:col-span-2" />}
+              {settings.privacyNotice && (
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Our <Link href="/privacy" target="_blank" className="font-medium text-brand-ink underline">privacy notice</Link> explains how we use what you send us and what rights you have.
+                </p>
+              )}
             </ActionForm>
           </Panel>
           </>
         )}
+        <LegalLinks className="mt-6" />
       </div>
     </main>
   );

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeEqual } from "@/lib/auth/crypto";
 import { env } from "@/lib/env";
-import { runDueAutomations } from "@/modules/jobs/service";
+import { runDueAutomations, watchDailyJobs } from "@/modules/jobs/service";
 import { runScheduledReminders } from "@/modules/messaging/reminders";
 
 export const maxDuration = 300;
@@ -15,5 +15,5 @@ export async function GET(request: NextRequest) {
   if (!secret || !safeEqual(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json({ ...(await runScheduledReminders()), automations: await runDueAutomations() });
+  return NextResponse.json({ ...(await runScheduledReminders()), automations: await runDueAutomations(), watch: await watchDailyJobs() });
 }

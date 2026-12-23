@@ -52,6 +52,14 @@ export const SETTING_DEFAULTS = {
   landlordAgreementTerms:
     "FIND ME ACCOMMODATION – LANDLORD MANAGEMENT AGREEMENT\n\n1. Find Me Accommodation acts as the appointed accommodation management agency for the listed properties.\n2. Agency collects student rent, manages room allocation, maintenance, and cleaning oversight.\n3. Landlord receives transparent occupancy, maintenance, and financial summaries via their secure portal link.",
   applicationFields: DEFAULT_APPLICATION_FIELDS,
+  // Months. 0 keeps the data. See modules/privacy/retention.ts.
+  retentionApplicantMonths: 0,
+  retentionFormerMonths: 0,
+  retentionMessageMonths: 0,
+  retentionIpMonths: 0,
+  // Shown to the public at /privacy and /imprint once they are filled in.
+  privacyNotice: "",
+  imprint: "",
 };
 
 export type Settings = typeof SETTING_DEFAULTS;
