@@ -115,6 +115,7 @@ export async function erasePersonalData(actor: Actor, person: Person, id: string
     await tx.notification.deleteMany({ where: owner });
     await tx.document.deleteMany({ where: { id: { in: documents.map((d) => d.id) } } });
     if (person === "student") {
+      await tx.automationRun.updateMany({ where: owner, data: { subject: null, steps: [] } });
       await tx.studentNote.deleteMany({ where: owner });
       await tx.messageLog.updateMany({ where: owner, data: { body: "Erased", toAddress: null, error: null } });
       await tx.studentApplication.updateMany({ where: owner, data: { message: null, infoRequest: null, decisionNote: null, preferredLocation: null } });

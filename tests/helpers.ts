@@ -8,6 +8,10 @@ import type { Actor } from "@/lib/permissions/actor";
 import type { AccessSubjectType, RoleName } from "@/generated/prisma/enums";
 
 const TABLES = [
+  "AutomationRun",
+  "AutomationEvent",
+  "AutomationRule",
+  "RoomInspection",
   "AuditLog",
   "Notification",
   "MessageLog",

@@ -10,6 +10,7 @@ import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { allocationScope, checkInScope, checkOutScope } from "@/lib/permissions/scope";
 import { renderInspectionDocument } from "@/lib/pdf";
 import { getSettings } from "@/lib/settings";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { syncRoomStatusFromAllocations } from "@/modules/properties/service";
 import { notify } from "@/modules/notifications/service";
 import { nextNumber } from "@/modules/rent/numbering";
@@ -191,6 +192,7 @@ export async function createCheckIn(
       },
     });
     await audit(actor, { action: "checkin.completed", entityType: "CheckIn", entityId: created.id, metadata: { allocationId: allocation.id } }, tx);
+    await recordEvent("checkin.completed", allocation.id, tx);
     return created;
   });
 
@@ -201,6 +203,7 @@ export async function createCheckIn(
     body: "Your room check-in inspection has been recorded. Please review and acknowledge the inventory in your student portal.",
     dedupeKey: `checkin:${checkIn.id}`,
   });
+  await processEventsSoon();
 
   return checkIn;
 }
@@ -398,6 +401,7 @@ export async function createCheckOut(
       },
     });
     await audit(actor, { action: "checkout.completed", entityType: "CheckOut", entityId: created.id, metadata: { refundAmount, deductions: input.depositDeductions } }, tx);
+    await recordEvent("checkout.completed", allocation.id, tx);
     return created;
   });
 
@@ -408,6 +412,7 @@ export async function createCheckOut(
     body: `Your check-out inspection is complete. Deposit to be refunded: ${formatMoney(refundAmount, settings.currency)}.${invoiceNumber ? ` Damage costs of ${formatMoney(remainder, settings.currency)} are on invoice ${invoiceNumber}.` : ""}`,
     dedupeKey: `checkout:${checkOut.id}`,
   });
+  await processEventsSoon();
 
   return checkOut;
 }

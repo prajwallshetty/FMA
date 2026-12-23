@@ -7,6 +7,7 @@ import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { cleaningScheduleScope, cleaningScope, studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { notify, notifyManagers } from "@/modules/notifications/service";
 import { assertPropertyAccess } from "@/modules/properties/service";
 import { CleaningFrequency, CleaningStatus, PhotoStage } from "@/generated/prisma/enums";
@@ -222,6 +223,7 @@ export async function verifyCleaningTask(actor: Actor, id: string, outcome: "VER
   });
   if (count === 0) throw new ConflictError("This task has just changed. Reload the page and try again.");
   await audit(actor, { action: `cleaning.${outcome.toLowerCase()}`, entityType: "CleaningTask", entityId: id, metadata: { note } });
+  if (outcome === "MISSED") await recordEvent("cleaning.missed", id);
 
   if (task.studentId) {
     await notify({
@@ -234,6 +236,7 @@ export async function verifyCleaningTask(actor: Actor, id: string, outcome: "VER
       dedupeKey: `cleaning-verify:${id}:${outcome}:${task.updatedAt.getTime()}`,
     });
   }
+  if (outcome === "MISSED") await processEventsSoon();
 }
 
 export async function addInspectionPhoto(actor: Actor, taskId: string, storageKey: string) {
@@ -391,7 +394,12 @@ export async function markMissedCleaning(now = new Date()) {
   });
   let missed = 0;
   for (const task of overdue) {
-    const { count } = await db.cleaningTask.updateMany({ where: { id: task.id, status: CleaningStatus.ASSIGNED }, data: { status: CleaningStatus.MISSED, missedReason: "Not completed by the scheduled day." } });
+    // The event is saved with the change, so a missed turn is never marked without it.
+    const count = await db.$transaction(async (tx) => {
+      const changed = await tx.cleaningTask.updateMany({ where: { id: task.id, status: CleaningStatus.ASSIGNED }, data: { status: CleaningStatus.MISSED, missedReason: "Not completed by the scheduled day" } });
+      if (changed.count > 0) await recordEvent("cleaning.missed", task.id, tx);
+      return changed.count;
+    });
     if (count === 0) continue;
     missed++;
     const recent = await db.cleaningTask.count({ where: { studentId: task.studentId, missedReason: { not: null }, scheduledFor: { gte: addDays(now, -60) } } });

@@ -10,6 +10,7 @@ import { normalizePhone } from "@/lib/phone";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
+import { recordEvent } from "@/modules/automation/events";
 import type { ReminderKind } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { renderTemplate, TEMPLATE_VARIABLES, unknownVariables, type Vars } from "./templates";
@@ -167,7 +168,11 @@ export async function dispatchMessages(limit = 100, now = new Date()) {
         where: { id: log.id },
         data: { status: final ? "FAILED" : "QUEUED", error: reason, provider: provider.key, scheduledFor: final ? log.scheduledFor : new Date(now.getTime() + 60_000 * 5 ** log.attempts) },
       });
-      if (final) failed++;
+      if (final) {
+        failed++;
+        // Only written down here. The hourly job acts on it, never this send loop itself.
+        if (log.studentId) await recordEvent("message.failed", log.id);
+      }
     }
   }
   return { considered: due.length, sent, failed };
@@ -181,6 +186,7 @@ export async function applyDeliveryStatus(providerMessageId: string, status: "se
   if (!log) return false;
   if (status === "failed") {
     await db.messageLog.update({ where: { id: log.id }, data: { status: "FAILED", error: (error ?? "The provider could not deliver this message.").slice(0, 300) } });
+    if (log.studentId) await recordEvent("message.failed", log.id);
     return true;
   }
   const next = status.toUpperCase() as "SENT" | "DELIVERED" | "READ";

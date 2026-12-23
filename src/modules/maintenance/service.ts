@@ -3,7 +3,7 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { titleCase } from "@/lib/format";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { maintenanceScope } from "@/lib/permissions/scope";
@@ -95,6 +95,8 @@ export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
     link: `/bo/maintenance/${request.id}`,
     dedupeKey: `maintenance:${request.id}`,
   });
+  await recordEvent("maintenance.created", request.id);
+  await processEventsSoon();
   return request;
 }
 
@@ -141,6 +143,8 @@ export async function createStudentPortalMaintenance(
     link: `/bo/maintenance/${request.id}`,
     dedupeKey: `maintenance:${request.id}`,
   });
+  await recordEvent("maintenance.created", request.id);
+  await processEventsSoon();
   return request;
 }
 
@@ -204,7 +208,10 @@ export async function updateMaintenanceStatus(actor: Actor, id: string, status: 
   const event = await db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "STATUS_CHANGE", message: `Status changed to ${titleCase(status)}` } });
   await audit(actor, { action: "maintenance.status_changed", entityType: "MaintenanceRequest", entityId: id, metadata: { status } });
   await tellStudent(request, status, `maintenance-status:${event.id}`);
-  if (status === "RESOLVED") await emitEvent("maintenance.resolved", { requestId: id });
+  if (status === "RESOLVED") {
+    await recordEvent("maintenance.resolved", id, db, { key: event.id });
+    await processEventsSoon();
+  }
 }
 
 export async function setMaintenancePriority(actor: Actor, id: string, priority: MaintenancePriority) {

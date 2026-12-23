@@ -5,7 +5,7 @@ import { sha256 } from "@/lib/auth/crypto";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { addDays, formatDate, formatMoney, todayIn } from "@/lib/format";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { getStorage } from "@/lib/integrations/storage";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { logger } from "@/lib/logger";
@@ -488,7 +488,10 @@ export async function portalSignContract(input: {
     link: `/bo/contracts/${contract.id}`,
     dedupeKey: `contract-signed:${contract.id}:${input.signerType}`,
   });
-  if (complete) await emitEvent("contract.signed", { contractId: contract.id });
+  if (complete) {
+    await recordEvent("contract.signed", contract.id);
+    await processEventsSoon();
+  }
   logger.info("Agreement signed", { contractId: contract.id, complete });
   return { complete };
 }

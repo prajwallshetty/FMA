@@ -4,7 +4,7 @@ import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { formatDate, titleCase } from "@/lib/format";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { applicationScope, propertyScope, studentScope } from "@/lib/permissions/scope";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -117,6 +117,7 @@ export async function createApplicationForStudent(actor: Actor, input: Applicati
     });
     await tx.student.updateMany({ where: { id: student.id, status: "REGISTERED" }, data: { status: "APPLICANT" } });
     await audit(actor, { action: "application.submitted", entityType: "StudentApplication", entityId: created.id }, tx);
+    await recordEvent("application.submitted", created.id, tx);
     return created;
   });
 
@@ -127,7 +128,7 @@ export async function createApplicationForStudent(actor: Actor, input: Applicati
     link: `/bo/applications/${application.id}`,
     dedupeKey: `application-submitted:${application.id}`,
   });
-  await emitEvent("application.submitted", { applicationId: application.id });
+  await processEventsSoon();
   return application;
 }
 
@@ -258,6 +259,7 @@ export async function submitPublicApplication(input: PublicApplicationInput, fil
       },
     });
 
+    await recordEvent("application.submitted", application.id, tx);
     return { student, application };
   });
 
@@ -275,7 +277,7 @@ export async function submitPublicApplication(input: PublicApplicationInput, fil
     body: `Thank you ${student.name}. Your accommodation application (${application.id.slice(-8).toUpperCase()}) has been received and is awaiting review.`,
     dedupeKey: `application-received:${application.id}`,
   });
-  await emitEvent("application.submitted", { applicationId: application.id });
+  await processEventsSoon();
   return { applicationId: application.id, reference: application.id.slice(-8).toUpperCase() };
 }
 
@@ -320,6 +322,7 @@ export async function reviewApplication(
     if (to === "APPROVED") await tx.student.update({ where: { id: application.studentId }, data: { status: "APPROVED" } });
     if (to === "MOVE_IN_READY") await tx.student.update({ where: { id: application.studentId }, data: { status: "MOVE_IN_READY" } });
     await audit(actor, { action: `application.${to.toLowerCase()}`, entityType: "StudentApplication", entityId: id }, tx);
+    if (to === "APPROVED") await recordEvent("application.approved", id, tx);
   });
 
   const [title, body] = STUDENT_MESSAGE[to]!;
@@ -330,6 +333,7 @@ export async function reviewApplication(
     body: note ? `${body}\n\n${note}` : body,
     dedupeKey: `application:${id}:${to}:${application.updatedAt.getTime()}`,
   });
+  if (to === "APPROVED") await processEventsSoon();
 }
 
 export async function bulkStartReview(actor: Actor, ids: string[]) {

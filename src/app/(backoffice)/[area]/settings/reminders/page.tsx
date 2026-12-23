@@ -9,7 +9,7 @@ import { backOffice, type AreaProps } from "@/lib/backoffice";
 import { db } from "@/lib/database/client";
 import { can } from "@/lib/permissions/actor";
 import { getSettings } from "@/lib/settings";
-import { createRule, removeRule, runRemindersNow, saveRule } from "@/modules/messaging/actions";
+import { createRule, removeRule, runRemindersNow, saveRule, toggleRule } from "@/modules/messaging/actions";
 import { ensureDefaults } from "@/modules/messaging/reminders";
 import { KIND_ANCHOR, KIND_LABEL } from "@/modules/messaging/templates";
 import { studentOptions } from "@/modules/students/service";
@@ -98,7 +98,7 @@ export default async function ReminderSettings({ params }: AreaProps) {
                     )}
                   </div>
                 </details>
-                <span className="absolute top-0 right-4 flex h-16 items-center sm:right-5"><RuleToggle id={r.id} name={r.name} enabled={r.enabled} /></span>
+                <span className="absolute top-0 right-4 flex h-16 items-center sm:right-5"><RuleToggle id={r.id} name={r.name} enabled={r.enabled} toggle={toggleRule} /></span>
               </li>
             ))}
           </ul>

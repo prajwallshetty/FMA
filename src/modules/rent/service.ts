@@ -5,7 +5,7 @@ import { db, type Tx } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { addDays, formatDate, formatDateTime, formatMoney, isoDate, titleCase, todayIn } from "@/lib/format";
 import { datevCsv, getAccounting } from "@/lib/integrations/accounting";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { getPaymentGateway } from "@/lib/integrations/payments";
 import { getStorage } from "@/lib/integrations/storage";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
@@ -238,10 +238,15 @@ export async function runInvoiceGeneration(actor: Actor) {
 
 export async function processOverdue(today: Date) {
   const settings = await getSettings();
-  const marked = await db.invoice.updateMany({
-    where: { status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED"] }, dueDate: { lt: today } },
-    data: { status: "OVERDUE" },
-  });
+  const marked = await db.$transaction(async (tx) => {
+    const rows = await tx.invoice.updateManyAndReturn({
+      where: { status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED"] }, dueDate: { lt: today } },
+      data: { status: "OVERDUE" },
+      select: { id: true },
+    });
+    for (const { id } of rows) await recordEvent("rent.overdue", id, tx);
+    return rows.length;
+  }, { timeout: 60_000 });
   const overdue = await db.invoice.findMany({ where: { status: "OVERDUE" } });
   const thresholds = [...settings.reminderDays].sort((a, b) => b - a);
   for (const invoice of overdue) {
@@ -258,7 +263,7 @@ export async function processOverdue(today: Date) {
       whatsapp: false,
     });
   }
-  return { marked: marked.count, overdue: overdue.length };
+  return { marked, overdue: overdue.length };
 }
 
 export async function sendReminders(actor: Actor, ids: string[]) {
@@ -309,6 +314,7 @@ async function applyPayment(tx: Tx, settlement: Settlement, receiptNumber: strin
       recordedById: settlement.recordedById,
     },
   });
+  await recordEvent("payment.received", payment.id, tx);
   const amountPaid = invoice.amountPaid + applied;
   await tx.invoice.update({
     where: { id: invoice.id },
@@ -381,7 +387,7 @@ async function afterSettlement(paymentId: string, invoiceNumber: string, excess:
       dedupeKey: `overpaid:${paymentId}`,
     });
   }
-  await emitEvent("payment.received", { paymentId, amount: payment.amount, currency: payment.currency });
+  await processEventsSoon();
 }
 
 export async function recordManualPayment(

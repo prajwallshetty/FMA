@@ -94,11 +94,13 @@ type FieldProps = {
   accept?: string;
   capture?: "environment";
   multiple?: boolean;
+  /** For choices that change other fields. Selects only. */
+  onSelect?: (value: string) => void;
 };
 
 const selectClass = "h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50";
 
-export function Field({ name, label, options, emptyOption, rows, hint, className, defaultValue, type = "text", ...rest }: FieldProps) {
+export function Field({ name, label, options, emptyOption, rows, hint, className, defaultValue, type = "text", onSelect, ...rest }: FieldProps) {
   const { fieldErrors } = useContext(FormContext);
   const error = fieldErrors?.[name];
   const uid = useId();
@@ -111,7 +113,7 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
         {rest.required && <span className="text-destructive" aria-hidden> *</span>}
       </Label>
       {options ? (
-        <select {...shared} className={selectClass} defaultValue={defaultValue ?? ""} required={rest.required}>
+        <select {...shared} className={selectClass} defaultValue={defaultValue ?? ""} required={rest.required} onChange={onSelect && ((e) => onSelect(e.currentTarget.value))}>
           {emptyOption !== undefined && <option value="">{emptyOption}</option>}
           {options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>

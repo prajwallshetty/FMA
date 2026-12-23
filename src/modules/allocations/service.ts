@@ -6,6 +6,7 @@ import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { allocationScope, propertyScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { generateContractDocument } from "@/modules/contracts/service";
 import { syncRoomStatusFromAllocations } from "@/modules/properties/service";
 import { nextNumber } from "@/modules/rent/numbering";
@@ -132,6 +133,7 @@ export async function allocateRoom(actor: Actor, input: AllocateInput) {
       await tx.studentApplication.update({ where: { id: application.id }, data: { status: "ROOM_ALLOCATED", propertyId: bed.room.propertyId } });
       await syncRoomStatusFromAllocations(bed.roomId, tx);
       await audit(actor, { action: "allocation.created", entityType: "RoomAllocation", entityId: allocation.id, metadata: { bedId: bed.id } }, tx);
+      await recordEvent("allocation.created", allocation.id, tx);
       return { allocation, contract };
     }, { maxWait: 5_000, timeout: 15_000 });
 
@@ -143,6 +145,7 @@ export async function allocateRoom(actor: Actor, input: AllocateInput) {
       body: `You have been allocated room ${bed.room.roomNumber} at ${bed.room.property.name}. Please review and sign your accommodation agreement using your personal student link.`,
       dedupeKey: `allocation:${allocation.id}`,
     });
+    await processEventsSoon();
     return allocation;
   } catch (error) {
     const constraint = pgConstraint(error);

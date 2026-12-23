@@ -3,6 +3,7 @@ import { db } from "@/lib/database/client";
 import { isoDate, todayIn } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
+import { findEndingStays, runAutomations } from "@/modules/automation/engine";
 import { closeAllocation } from "@/modules/allocations/service";
 import { generateDueCleaningTasks, markMissedCleaning } from "@/modules/cleaning/service";
 import { expireContracts } from "@/modules/contracts/service";
@@ -17,6 +18,9 @@ async function endDueAllocations(today: Date) {
   return { ended: due.length };
 }
 
+const AUTOMATIONS = "run-automations";
+const HOURLY = ["send-reminders", AUTOMATIONS];
+
 async function cleanup() {
   const now = new Date();
   const [sessions, tokens, accessTokens, buckets] = await Promise.all([
@@ -24,8 +28,10 @@ async function cleanup() {
     db.authToken.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.portalVerification.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.rateLimitBucket.deleteMany({ where: { resetAt: { lt: now } } }),
-    // The reminder job runs hourly; a month of its runs is plenty to diagnose with.
-    db.jobRun.deleteMany({ where: { job: "send-reminders", startedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
+    // These run hourly; a month of their runs is plenty to diagnose with.
+    db.jobRun.deleteMany({ where: { job: { in: HOURLY }, startedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
+    // Runs go with their event. Messages that were sent stay in their own history.
+    db.automationEvent.deleteMany({ where: { status: "PROCESSED", occurredAt: { lt: new Date(now.getTime() - 365 * 86_400_000) }, runs: { none: { status: "PENDING" } } } }),
   ]);
   return { sessions: sessions.count, tokens: tokens.count, verifications: accessTokens.count, buckets: buckets.count };
 }
@@ -36,6 +42,7 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "process-overdue": processOverdue,
   "generate-cleaning": () => generateDueCleaningTasks(),
   "mark-missed-cleaning": () => markMissedCleaning(),
+  "find-ending-stays": findEndingStays,
   "expire-contracts": () => expireContracts(),
   "expire-invitations": () => expireInvitations(),
   "deliver-notifications": () => deliverNotifications(500),
@@ -72,7 +79,21 @@ export async function runDailyJobs(options: { force?: boolean } = {}) {
   return results;
 }
 
+/** Works through new events and everything that has become due since. */
+export async function runDueAutomations(now = new Date()) {
+  const run = await db.jobRun.create({ data: { job: AUTOMATIONS, periodKey: `${now.toISOString()}:${Math.random().toString(36).slice(2, 8)}`, startedAt: now } });
+  try {
+    const result = await runAutomations(500, now);
+    await db.jobRun.update({ where: { id: run.id }, data: { status: "SUCCEEDED", result, finishedAt: new Date() } });
+    return result;
+  } catch (error) {
+    logger.error("Job failed", { job: AUTOMATIONS, error });
+    await db.jobRun.update({ where: { id: run.id }, data: { status: "FAILED", error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error", finishedAt: new Date() } });
+    return { failed: true };
+  }
+}
+
 export const recentJobRuns = () => Promise.all([
-  db.jobRun.findMany({ where: { job: { not: "send-reminders" } }, orderBy: { startedAt: "desc" }, take: 12 }),
-  db.jobRun.findMany({ where: { job: "send-reminders" }, orderBy: { startedAt: "desc" }, take: 3 }),
+  db.jobRun.findMany({ where: { job: { notIn: HOURLY } }, orderBy: { startedAt: "desc" }, take: 12 }),
+  db.jobRun.findMany({ where: { job: { in: HOURLY } }, orderBy: { startedAt: "desc" }, take: 4 }),
 ]).then(([daily, hourly]) => [...hourly, ...daily]);

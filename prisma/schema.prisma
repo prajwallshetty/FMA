@@ -342,7 +342,9 @@ model User {
   createdTemplates      DocumentTemplate[]
   conductedCheckIns     CheckIn[]
   conductedCheckOuts    CheckOut[]
-  studentNotes StudentNote[]
+  studentNotes          StudentNote[]
+  createdInspections    RoomInspection[]          @relation("InspectionCreator")
+  completedInspections  RoomInspection[]          @relation("InspectionCompleter")
 
   @@index([isActive])
 }
@@ -656,6 +658,7 @@ model Property {
   documents         Document[]
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
+  inspections       RoomInspection[]
 
   @@index([landlordId])
   @@index([archivedAt, isListed])
@@ -695,6 +698,7 @@ model Room {
   maintenance       MaintenanceRequest[]
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
+  inspections       RoomInspection[]
 
   @@unique([propertyId, roomNumber])
   @@index([archivedAt])
@@ -1137,6 +1141,7 @@ model MaintenanceRequest {
   photos      MaintenancePhoto[]
   events      MaintenanceEvent[]
   documents   Document[]
+  inspection  RoomInspection?
 
   @@index([propertyId, status])
   @@index([studentId])
@@ -1253,16 +1258,19 @@ model CheckOut {
 }
 
 model InspectionPhoto {
-  id         String   @id @default(cuid())
-  checkInId  String?
-  checkOutId String?
-  storageKey String
-  caption    String?
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  id               String   @id @default(cuid())
+  checkInId        String?
+  checkOutId       String?
+  roomInspectionId String?
+  storageKey       String
+  caption          String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
 
-  checkIn  CheckIn?  @relation(fields: [checkInId], references: [id], onDelete: Cascade)
-  checkOut CheckOut? @relation(fields: [checkOutId], references: [id], onDelete: Cascade)
+  checkIn        CheckIn?        @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+  checkOut       CheckOut?       @relation(fields: [checkOutId], references: [id], onDelete: Cascade)
+  roomInspection RoomInspection? @relation(fields: [roomInspectionId], references: [id], onDelete: Cascade)
 
+  @@index([roomInspectionId])
   @@index([checkInId])
   @@index([checkOutId])
 }
@@ -1352,6 +1360,7 @@ model Notification {
   @@index([studentId, channel, readAt])
   @@index([landlordId, channel, readAt])
   @@index([status, nextAttemptAt])
+  @@index([dedupeKey])
 }
 
 model AuditLog {
@@ -1562,4 +1571,140 @@ model VerificationResult {
 
   @@index([testId, executedAt])
   @@index([runId])
+}
+
+// ---------------------------------------------------------------- Automations
+// What happened (events) is written down with the change itself, then matched
+// against the rules an admin set up. Every rule that applies gets one run.
+
+enum AutomationEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum AutomationRunStatus {
+  PENDING
+  SUCCEEDED
+  SKIPPED
+  FAILED
+}
+
+model AutomationEvent {
+  id            String                @id @default(cuid())
+  type          String
+  // The record it is about; what kind follows from the type.
+  entityId      String
+  // The same thing never counts twice, however often it is reported.
+  dedupeKey     String                @unique
+  status        AutomationEventStatus @default(PENDING)
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime?             @db.Timestamptz(3)
+  error         String?
+  occurredAt    DateTime              @default(now()) @db.Timestamptz(3)
+  processedAt   DateTime?             @db.Timestamptz(3)
+
+  runs AutomationRun[]
+
+  @@index([status, nextAttemptAt])
+  @@index([occurredAt])
+}
+
+model AutomationRule {
+  id           String    @id @default(cuid())
+  // Set on the rules the app comes with, so they are added once and never twice.
+  key          String?   @unique
+  name         String
+  trigger      String
+  enabled      Boolean   @default(true)
+  delayMinutes Int       @default(0)
+  conditions   Json      @default("[]")
+  actions      Json      @default("[]")
+  propertyIds  String[]
+  archivedAt   DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  runs AutomationRun[]
+
+  @@index([trigger, enabled])
+}
+
+model AutomationRun {
+  id           String              @id @default(cuid())
+  ruleId       String
+  eventId      String
+  status       AutomationRunStatus @default(PENDING)
+  scheduledFor DateTime            @db.Timestamptz(3)
+  attempts     Int                 @default(0)
+  // Who or what it was about, for the history.
+  subject      String?
+  studentId    String?
+  propertyId   String?
+  // One entry per condition checked and action taken.
+  steps        Json                @default("[]")
+  error        String?
+  finishedAt   DateTime?           @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+
+  rule  AutomationRule  @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  event AutomationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, eventId])
+  @@index([status, scheduledFor])
+  @@index([ruleId, createdAt])
+}
+
+// ---------------------------------------------------------------- Room inspections
+
+enum RoomInspectionType {
+  ROUTINE
+  SAFETY
+  CLEANLINESS
+  BEFORE_MOVE_OUT
+  FOLLOW_UP
+}
+
+enum RoomInspectionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum RoomInspectionResult {
+  PASSED
+  ACTION_NEEDED
+}
+
+model RoomInspection {
+  id                   String                @id @default(cuid())
+  propertyId           String
+  roomId               String?
+  type                 RoomInspectionType
+  status               RoomInspectionStatus  @default(SCHEDULED)
+  scheduledFor         DateTime              @db.Timestamptz(3)
+  // What residents are told when it is planned.
+  message              String?
+  // [{ label, ok, note }]
+  checklist            Json                  @default("[]")
+  result               RoomInspectionResult?
+  findings             String?
+  completedAt          DateTime?             @db.Timestamptz(3)
+  createdById          String?
+  completedById        String?
+  // The repair opened from this inspection, if any.
+  maintenanceRequestId String?               @unique
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @db.Timestamptz(3)
+
+  property    Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  room        Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  createdBy   User?               @relation("InspectionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  completedBy User?               @relation("InspectionCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  maintenance MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id], onDelete: SetNull)
+  photos      InspectionPhoto[]
+
+  @@index([propertyId, status, scheduledFor])
+  @@index([status, scheduledFor])
+  @@index([roomId])
 }
