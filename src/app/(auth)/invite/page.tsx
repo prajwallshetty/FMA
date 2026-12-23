@@ -14,15 +14,15 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
   if (view.state !== "valid") {
     return (
       <>
-        <h1 className="text-lg font-semibold text-primary">Invitation unavailable</h1>
+        <h1 className="font-heading text-xl font-extrabold tracking-tight text-primary">Invitation unavailable</h1>
         <p className="mt-2 text-sm text-muted-foreground">{INVITATION_PROBLEMS[view.state]}</p>
-        <p className="mt-4 text-sm"><Link href="/login" className="text-brand hover:underline">Go to sign in</Link></p>
+        <p className="mt-4 text-sm"><Link href="/login" className="text-brand-ink hover:underline">Go to sign in</Link></p>
       </>
     );
   }
   return (
     <>
-      <h1 className="text-lg font-semibold text-primary">Set up your account</h1>
+      <h1 className="font-heading text-xl font-extrabold tracking-tight text-primary">Set up your account</h1>
       <div className="mt-4">
         <Facts items={[["Name", view.name], ["Email", view.email], ["Role", titleCase(view.role)], ["Link expires", formatDateTime(view.expiresAt)]]} />
       </div>

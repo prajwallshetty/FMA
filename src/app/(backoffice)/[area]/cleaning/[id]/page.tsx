@@ -23,7 +23,7 @@ export default async function CleaningTaskPage({ params }: RecordProps) {
       <div className="grid max-w-3xl gap-4">
         <Panel title="Task">
           <Facts items={[["Room", t.room?.roomNumber ?? "Whole property"], ["Cleaner", t.assignedTo.name], ["Scheduled", formatDateTime(t.scheduledFor)], ["Started", formatDateTime(t.startedAt)], ["Completed", formatDateTime(t.completedAt)], ["Instructions", t.instructions], ["Completion note", t.completionNote]]} />
-          {t.problemReport && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">Problem reported: {t.problemReport}</p>}
+          {t.problemReport && <p className="mt-3 rounded-xl bg-warning-soft p-3 text-sm text-warning">Problem reported: {t.problemReport}</p>}
         </Panel>
         <Panel title="Checklist">
           <ul className="space-y-1.5 text-sm">

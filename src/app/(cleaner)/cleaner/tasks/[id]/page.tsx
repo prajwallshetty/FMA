@@ -25,8 +25,8 @@ export default async function CleanerTask({ params }: { params: Promise<{ id: st
       <div className="mx-auto grid max-w-xl gap-3">
         <Panel title={t.room ? `${t.property.name}, room ${t.room.roomNumber}` : t.property.name}>
           <PropertyMap name={t.property.name} address={`${t.property.addressLine1}, ${t.property.postcode} ${t.property.city}`} />
-          {t.instructions && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.instructions}</p>}
-          {t.problemReport && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{t.problemReport}</p>}
+          {t.instructions && <p className="mt-3 rounded-xl bg-muted p-3 text-sm">{t.instructions}</p>}
+          {t.problemReport && <p className="mt-3 rounded-xl bg-warning-soft p-3 text-sm text-warning">{t.problemReport}</p>}
         </Panel>
         {t.status === "ASSIGNED" && (
           <div className="grid grid-cols-2 gap-2">

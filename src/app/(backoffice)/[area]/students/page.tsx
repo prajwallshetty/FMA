@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { Avatar, LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
@@ -29,7 +29,17 @@ export default async function StudentsPage({ params, searchParams }: AreaProps) 
           filters={[{ name: "status", label: "Status", options: enumOptions(StudentStatus, titleCase) }]}
           emptyTitle="No students yet"
           columns={[
-            { key: "name", label: "Name", sortKey: "name", render: (s) => <Link href={`${base}/students/${s.id}`} className="font-medium text-primary hover:underline">{s.user.name}</Link> },
+            {
+              key: "name",
+              label: "Name",
+              sortKey: "name",
+              render: (s) => (
+                <Link href={`${base}/students/${s.id}`} className="group/name flex items-center gap-3">
+                  <Avatar name={s.user.name} className="size-8" />
+                  <span className="min-w-0 truncate font-semibold text-primary group-hover/name:underline">{s.user.name}</span>
+                </Link>
+              ),
+            },
             { key: "email", label: "Email", hideOnMobile: true, render: (s) => s.user.email },
             { key: "institution", label: "Institution", hideOnMobile: true, render: (s) => s.institution ?? "—" },
             { key: "status", label: "Status", render: (s) => <StatusBadge status={s.status} /> },

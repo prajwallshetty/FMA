@@ -42,7 +42,7 @@ export default async function PropertyPage({ params }: RecordProps) {
       </KpiGrid>
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Panel title="Details" className="lg:col-span-2">
-          <Facts items={[["Type", titleCase(p.type)], ["Landlord", <Link key="l" className="text-brand hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>], ["Listed to students", p.isListed ? "Yes" : "No"], ["Monthly rates", p.rent ? `${formatMoney(p.rent.min)} – ${formatMoney(p.rent.max)}` : null], ["Facilities", p.amenities.join(", ")], ["Staff", p.staff.map((s) => s.user.name).join(", ")]]} />
+          <Facts items={[["Type", titleCase(p.type)], ["Landlord", <Link key="l" className="text-brand-ink hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>], ["Listed to students", p.isListed ? "Yes" : "No"], ["Monthly rates", p.rent ? `${formatMoney(p.rent.min)} – ${formatMoney(p.rent.max)}` : null], ["Facilities", p.amenities.join(", ")], ["Staff", p.staff.map((s) => s.user.name).join(", ")]]} />
           {p.description && <p className="mt-4 text-sm text-muted-foreground">{p.description}</p>}
         </Panel>
         <Panel title="Location"><PropertyMap name={p.name} address={`${p.addressLine1}, ${p.postcode} ${p.city}, ${p.country}`} /></Panel>
@@ -56,8 +56,8 @@ export default async function PropertyPage({ params }: RecordProps) {
                   <p className="text-sm font-medium text-primary">Room {room.roomNumber} <span className="font-normal text-muted-foreground">· {titleCase(room.type)} · {formatMoney(room.monthlyRent)}/month</span></p>
                   <div className="flex items-center gap-1">
                     <details className="relative">
-                      <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand hover:bg-muted">Edit</summary>
-                      <div className="absolute right-0 z-10 mt-1 w-72 rounded-md border border-border bg-card p-3 shadow-md">
+                      <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand-ink hover:bg-muted">Edit</summary>
+                      <div className="absolute right-0 z-10 mt-1 w-72 rounded-xl border border-border bg-card p-3 shadow-md">
                         <ActionForm action={updateRoom} submit="Save room">
                           <input type="hidden" name="id" value={room.id} />
                           <Field name="roomNumber" label="Room number" defaultValue={room.roomNumber} required />
@@ -75,7 +75,7 @@ export default async function PropertyPage({ params }: RecordProps) {
                   {room.beds.map((bed) => {
                     const held = bed.allocations.length > 0;
                     return (
-                      <div key={bed.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                      <div key={bed.id} className="flex items-center gap-2 rounded-xl border border-border px-2 py-1 text-xs">
                         {bed.label}
                         <StatusBadge status={bed.status === "OUT_OF_SERVICE" ? "OUT_OF_SERVICE" : held ? "ACTIVE" : "AVAILABLE"} label={bed.status === "OUT_OF_SERVICE" ? "Out of service" : held ? "Occupied" : "Available"} tone={bed.status === "OUT_OF_SERVICE" ? "danger" : held ? "info" : "success"} />
                         {!held && <ActionButton action={setBedStatus} fields={{ id: bed.id, status: bed.status === "IN_SERVICE" ? "OUT_OF_SERVICE" : "IN_SERVICE" }} size="sm" variant="ghost">{bed.status === "IN_SERVICE" ? "Disable" : "Enable"}</ActionButton>}
@@ -105,7 +105,7 @@ export default async function PropertyPage({ params }: RecordProps) {
               {p.images.map((image) => (
                 <div key={image.id} className="relative">
                   {/* eslint-disable-next-line @next/next/no-img-element -- served through a signed redirect */}
-                  <img src={`/api/photos/property/${image.id}`} alt={image.altText ?? p.name} className="aspect-[4/3] w-full rounded-md object-cover" />
+                  <img src={`/api/photos/property/${image.id}`} alt={image.altText ?? p.name} className="aspect-[4/3] w-full rounded-xl object-cover" />
                   <div className="mt-1"><ActionButton action={removePropertyImage} fields={{ id: image.id }} size="sm" variant="ghost">Remove</ActionButton></div>
                 </div>
               ))}

@@ -12,7 +12,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   if (token && (await isInvitationToken(token))) redirect(`/invite?token=${encodeURIComponent(token)}`);
   return (
     <>
-      <h1 className="text-lg font-semibold text-primary">Choose a password</h1>
+      <h1 className="font-heading text-xl font-extrabold tracking-tight text-primary">Choose a password</h1>
       <ActionForm action={setNewPassword} submit="Save password" submitClass="[&_button]:w-full" className="mt-4">
         <input type="hidden" name="token" value={token ?? ""} />
         <Field name="password" label="New password" type="password" autoComplete="new-password" hint="At least 10 characters." required />

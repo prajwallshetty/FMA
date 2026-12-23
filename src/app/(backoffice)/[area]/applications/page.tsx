@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm, BulkBar, Field, RowCheckbox } from "@/components/forms/form";
-import { PageHeader, Panel } from "@/components/layout/page";
+import { Avatar, PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
@@ -53,7 +53,16 @@ export default async function ApplicationsPage({ params, searchParams }: AreaPro
             ]}
             emptyTitle="No applications yet"
             columns={[
-              { key: "student", label: "Student", render: (a) => <Link href={`${base}/applications/${a.id}`} className="font-medium text-primary hover:underline">{a.student.user.name}</Link> },
+              {
+                key: "student",
+                label: "Student",
+                render: (a) => (
+                  <Link href={`${base}/applications/${a.id}`} className="group/name flex items-center gap-3">
+                    <Avatar name={a.student.user.name} className="size-8" />
+                    <span className="truncate font-semibold text-primary group-hover/name:underline">{a.student.user.name}</span>
+                  </Link>
+                ),
+              },
               { key: "property", label: "Property", hideOnMobile: true, render: (a) => a.property?.name ?? "—" },
               { key: "moveIn", label: "Move-in", sortKey: "moveIn", hideOnMobile: true, render: (a) => formatDate(a.moveInDate) },
               { key: "status", label: "Status", render: (a) => <StatusBadge status={a.status} /> },

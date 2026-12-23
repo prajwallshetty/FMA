@@ -14,14 +14,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const notice = Object.keys(NOTICES).find((key) => query[key]);
   return (
     <>
-      <h1 className="text-lg font-semibold text-primary">Sign in</h1>
-      {notice && <p className="mt-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success">{NOTICES[notice]}</p>}
+      <h1 className="font-heading text-xl font-extrabold tracking-tight text-primary">Welcome back</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Sign in to your Find Me Accommodation account.</p>
+      {notice && <p className="mt-3 rounded-xl bg-success-soft px-3 py-2 text-sm font-medium text-success">{NOTICES[notice]}</p>}
       <ActionForm action={login} submit="Sign in" submitClass="[&_button]:w-full" className="mt-4">
         <Field name="email" label="Email" type="email" autoComplete="email" required />
         <Field name="password" label="Password" type="password" autoComplete="current-password" required />
       </ActionForm>
       <div className="mt-4 flex justify-between gap-3 text-sm">
-        <Link href="/forgot-password" className="text-brand hover:underline">Forgot password?</Link>
+        <Link href="/forgot-password" className="text-brand-ink hover:underline">Forgot password?</Link>
         <span className="text-right text-muted-foreground">Accounts are by invitation only.</span>
       </div>
     </>

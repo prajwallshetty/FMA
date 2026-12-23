@@ -8,7 +8,7 @@ import { formatMoney, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { listRooms, propertyOptions } from "@/modules/properties/service";
 
-export const metadata: Metadata = { title: "Rooms" };
+export const metadata: Metadata = { title: "Rooms & Beds" };
 
 export default async function RoomsPage({ params, searchParams }: AreaProps) {
   const { actor, base } = await backOffice(params);
@@ -16,7 +16,7 @@ export default async function RoomsPage({ params, searchParams }: AreaProps) {
   const [{ rows, total }, properties] = await Promise.all([listRooms(actor, list), propertyOptions(actor)]);
   return (
     <>
-      <PageHeader title="Rooms" description="Rooms across your properties. Add rooms from a property page." />
+      <PageHeader title="Rooms & Beds" description="Rooms across your properties. Add rooms from a property page." />
       <Panel flush>
         <DataTable
           basePath={`${base}/rooms`}

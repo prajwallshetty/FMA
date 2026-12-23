@@ -56,6 +56,31 @@ export async function listInvoices(actor: Actor, params: ListParams) {
   return { rows, total };
 }
 
+/** Money totals for the rent overview tiles. Scoped exactly like the list. */
+export async function rentSummary(actor: Actor) {
+  assertCan(actor, "rent.read");
+  const settings = await getSettings();
+  const today = todayIn(settings.timeZone);
+  const scope = invoiceScope(actor);
+  const [unpaid, collected, dueSoon] = await Promise.all([
+    db.invoice.findMany({
+      where: { AND: [scope, { status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIALLY_PAID, InvoiceStatus.OVERDUE, InvoiceStatus.FAILED] } }] },
+      select: { amount: true, amountPaid: true, status: true },
+    }),
+    db.payment.findMany({ where: { status: "COMPLETED", paidAt: { gte: addDays(today, -30) }, invoice: scope }, select: { amount: true } }),
+    db.invoice.count({ where: { AND: [scope, { status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIALLY_PAID] }, dueDate: { gte: today, lt: addDays(today, 8) } }] } }),
+  ]);
+  const overdueInvoices = unpaid.filter((i) => i.status === InvoiceStatus.OVERDUE);
+  return {
+    currency: settings.currency,
+    outstanding: unpaid.reduce((sum, i) => sum + outstanding(i), 0),
+    overdue: overdueInvoices.reduce((sum, i) => sum + outstanding(i), 0),
+    overdueCount: overdueInvoices.length,
+    collected30: collected.reduce((sum, p) => sum + p.amount, 0),
+    dueSoon,
+  };
+}
+
 export async function getInvoice(actor: Actor, id: string) {
   assertCan(actor, "rent.read");
   const invoice = await db.invoice.findFirst({

@@ -22,8 +22,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       <PageHeader title={i.number} description={i.description} crumbs={[{ label: "Payments", href: "/student/payments" }, { label: i.number }]} actions={<StatusBadge status={i.status} />} />
       <div className="grid max-w-3xl gap-4">
         {/* This return page only reports state. Only the verified webhook records a payment. */}
-        {checkout === "returned" && balance > 0 && <p className="rounded-md bg-info-soft p-3 text-sm text-brand">If you completed payment, it will appear here as soon as it is confirmed.</p>}
-        {checkout === "cancelled" && <p className="rounded-md bg-muted p-3 text-sm">Payment cancelled. You have not been charged.</p>}
+        {checkout === "returned" && balance > 0 && <p className="rounded-xl bg-info-soft p-3 text-sm text-brand-ink">If you completed payment, it will appear here as soon as it is confirmed.</p>}
+        {checkout === "cancelled" && <p className="rounded-xl bg-muted p-3 text-sm">Payment cancelled. You have not been charged.</p>}
         <Panel title="Summary">
           <Facts items={[["Property", i.property.name], ["Period", `${formatDate(i.periodStart)} to ${formatDate(i.periodEnd)}`], ["Due", formatDate(i.dueDate)], ["Amount", formatMoney(i.amount, i.currency)], ["Paid", formatMoney(i.amountPaid, i.currency)], ["Outstanding", formatMoney(balance, i.currency)]]} />
         </Panel>
@@ -40,7 +40,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <ul>{i.payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
                 <span>{formatDate(p.paidAt)} · {formatMoney(p.amount, p.currency)}</span>
-                <a href={`/api/payments/${p.id}/receipt`} className="text-brand hover:underline">Receipt</a>
+                <a href={`/api/payments/${p.id}/receipt`} className="text-brand-ink hover:underline">Receipt</a>
               </li>
             ))}</ul>
           </Panel>

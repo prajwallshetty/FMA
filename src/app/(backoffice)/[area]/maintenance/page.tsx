@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { CheckCircle2, CircleDot, TriangleAlert, Wrench } from "lucide-react";
+import { Kpi, KpiGrid, LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
 import { formatDate, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
-import { listMaintenance } from "@/modules/maintenance/service";
+import { listMaintenance, maintenanceSummary } from "@/modules/maintenance/service";
 import { propertyOptions } from "@/modules/properties/service";
 import { MaintenanceCategory, MaintenancePriority, MaintenanceStatus } from "@/generated/prisma/enums";
 
@@ -15,10 +16,17 @@ export const metadata: Metadata = { title: "Maintenance" };
 export default async function MaintenancePage({ params, searchParams }: AreaProps) {
   const { actor, base } = await backOffice(params);
   const list = parseList(await searchParams, { sortable: ["priority", "createdAt"], defaultSort: "createdAt" });
-  const [{ rows, total }, properties] = await Promise.all([listMaintenance(actor, list), propertyOptions(actor)]);
+  const [{ rows, total }, properties, summary] = await Promise.all([listMaintenance(actor, list), propertyOptions(actor), maintenanceSummary(actor)]);
+  const basePath = `${base}/maintenance`;
   return (
     <>
-      <PageHeader title="Maintenance" actions={<LinkButton href={`${base}/maintenance/new`}>New request</LinkButton>} />
+      <PageHeader title="Maintenance" description="Every reported issue, from first report to resolution." actions={<LinkButton href={`${basePath}/new`}>New request</LinkButton>} />
+      <KpiGrid>
+        <Kpi label="Open requests" value={summary.open} hint="Not yet resolved" href={basePath} icon={Wrench} tone="brand" />
+        <Kpi label="High priority" value={summary.urgent} hint="High or urgent, still open" href={`${basePath}?priority=URGENT`} icon={TriangleAlert} tone={summary.urgent ? "danger" : "default"} />
+        <Kpi label="In progress" value={summary.inProgress} hint="Being worked on" href={`${basePath}?status=IN_PROGRESS`} icon={CircleDot} tone="navy" />
+        <Kpi label="Resolved" value={summary.resolved} hint="Awaiting close-out" href={`${basePath}?status=RESOLVED`} icon={CheckCircle2} tone="success" />
+      </KpiGrid>
       <Panel flush>
         <DataTable
           basePath={`${base}/maintenance`}

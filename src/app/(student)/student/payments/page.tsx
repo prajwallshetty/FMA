@@ -37,7 +37,7 @@ export default async function StudentPayments({ searchParams }: { searchParams: 
             { key: "date", label: "Date", render: (p) => formatDate(p.paidAt) },
             { key: "invoice", label: "Invoice", hideOnMobile: true, render: (p) => p.invoice.number },
             { key: "amount", label: "Amount", align: "right", render: (p) => formatMoney(p.amount, p.currency) },
-            { key: "receipt", label: "Receipt", render: (p) => <a href={`/api/payments/${p.id}/receipt`} className="text-brand hover:underline">Download</a> },
+            { key: "receipt", label: "Receipt", render: (p) => <a href={`/api/payments/${p.id}/receipt`} className="text-brand-ink hover:underline">Download</a> },
           ]} />
       </Panel>
     </>

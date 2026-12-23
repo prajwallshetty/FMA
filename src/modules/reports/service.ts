@@ -1,10 +1,10 @@
 import "server-only";
 import { db } from "@/lib/database/client";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
-import { addDays, addMonths, formatDate, formatMoney, monthLabel, startOfMonth, titleCase, todayIn } from "@/lib/format";
+import { addDays, addMonths, formatDate, formatMoney, isoDate, monthLabel, startOfMonth, titleCase, todayIn } from "@/lib/format";
 import { can, assertCan, type Actor } from "@/lib/permissions/actor";
 import type { Permission } from "@/lib/permissions/matrix";
-import { applicationScope, cleaningScope, invoiceScope, maintenanceScope, propertyScope, studentScope } from "@/lib/permissions/scope";
+import { agreementScope, allocationScope, applicationScope, cleaningScope, invoiceScope, maintenanceScope, propertyScope, studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
 import { outstanding } from "@/modules/rent/status";
 import { RoleName } from "@/generated/prisma/enums";
@@ -349,6 +349,52 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
       select: { startDate: true, endDate: true },
     }),
   ]);
+  // Operational detail the dashboard needs on top of the headline figures: the
+  // last seven days of registrations, the next fortnight of arrivals and
+  // departures, the open work queues and where applications are landing.
+  const weekStart = addDays(today, -6);
+  const fortnight = addDays(today, 14);
+  const occupiedBed = { status: "IN_SERVICE" as const, allocations: { some: { ...live, startDate: { lte: today }, endDate: { gt: today } } } };
+  const freeBed = { status: "IN_SERVICE" as const, allocations: { none: { ...live, startDate: { lte: today }, endDate: { gt: today } } } };
+  const allocationInclude = {
+    student: { include: { user: { select: { name: true } } } },
+    bed: { select: { label: true, room: { select: { roomNumber: true, property: { select: { name: true } } } } } },
+  };
+  const arriving = { AND: [allocationScope(actor), { status: { in: ["RESERVED", "ACTIVE"] as ("RESERVED" | "ACTIVE")[] }, bed: { room: { property } } }] };
+
+  const [weekStudents, checkIns, checkOuts, cleaningOpen, awaitingSignature, roomsAvailable, roomsOccupied, applicationsByProperty] = await Promise.all([
+    db.student.findMany({ where: { AND: [studentScope(actor), { createdAt: { gte: weekStart } }] }, select: { createdAt: true } }),
+    db.roomAllocation.findMany({ where: { AND: [...arriving.AND, { startDate: { gte: today, lt: fortnight } }] }, include: allocationInclude, orderBy: { startDate: "asc" }, take: 5 }),
+    db.roomAllocation.findMany({ where: { AND: [...arriving.AND, { endDate: { gte: today, lt: fortnight } }] }, include: allocationInclude, orderBy: { endDate: "asc" }, take: 5 }),
+    db.cleaningTask.count({ where: { property, status: { notIn: ["COMPLETED", "REJECTED"] } } }),
+    db.contract.count({ where: { student: studentScope(actor), status: { in: ["SENT", "VIEWED", "PARTIALLY_SIGNED"] } } }),
+    db.room.count({ where: { archivedAt: null, property, beds: { some: freeBed } } }),
+    db.room.count({ where: { archivedAt: null, property, beds: { some: occupiedBed, none: freeBed } } }),
+    db.studentApplication.groupBy({ by: ["propertyId"], where: { AND: [applicationScope(actor), { submittedAt: { gte: filters.from, lt: addDays(filters.to, 1) } }] }, _count: true }),
+  ]);
+
+  const dayOf = (date: Date) => isoDate(todayIn(settings.timeZone, date));
+  const weeklyStudents = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(weekStart, i);
+    return {
+      label: new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(day),
+      value: weekStudents.filter((s) => dayOf(s.createdAt) === isoDate(day)).length,
+    };
+  });
+
+  const topIds = applicationsByProperty
+    .filter((g) => g.propertyId)
+    .sort((a, b) => b._count - a._count)
+    .slice(0, 5);
+  const topNames = topIds.length
+    ? await db.property.findMany({ where: { id: { in: topIds.map((g) => g.propertyId as string) } }, select: { id: true, name: true } })
+    : [];
+  const applicationsByPropertyRows = topIds.map((g) => ({
+    key: g.propertyId as string,
+    label: topNames.find((p) => p.id === g.propertyId)?.name ?? "Unassigned",
+    value: g._count,
+  }));
+
   const months = Array.from({ length: 12 }, (_, i) => addMonths(trendStart, i));
   const revenueTrend = months.map((m) => ({
     month: monthLabel(m),
@@ -380,6 +426,10 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
       cleaningAll,
       cleaningDone,
       cleaningRate: pct(cleaningDone, cleaningAll),
+      cleaningOpen,
+      awaitingSignature,
+      roomsAvailable,
+      roomsOccupied,
     },
     revenueTrend,
     occupancyTrend,
@@ -387,6 +437,10 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
     recentPayments,
     activity,
     approvals,
+    weeklyStudents,
+    checkIns,
+    checkOuts,
+    applicationsByProperty: applicationsByPropertyRows,
   };
 }
 
@@ -396,7 +450,7 @@ export async function landlordDashboard(actor: Actor) {
   const from = addMonths(startOfMonth(today), -5);
   const filters = { from, to: today };
   const rows = await occupancyRows(actor, filters);
-  const [revenue, unpaid, maintenance] = await Promise.all([
+  const [revenue, unpaid, maintenance, agreements, signatures, documents, trendPayments] = await Promise.all([
     revenueByProperty(actor, filters),
     db.invoice.findMany({ where: { AND: [invoiceScope(actor), { status: { in: ["PENDING", "PARTIALLY_PAID", "OVERDUE", "FAILED"] } }] }, select: { amount: true, amountPaid: true } }),
     db.maintenanceRequest.findMany({
@@ -405,18 +459,37 @@ export async function landlordDashboard(actor: Actor) {
       orderBy: { createdAt: "desc" },
       take: 5,
     }),
+    db.rentalAgreement.findMany({
+      where: agreementScope(actor),
+      include: { property: { select: { name: true } }, student: { include: { user: { select: { name: true } } } } },
+      orderBy: { startDate: "desc" },
+      take: 5,
+    }),
+    db.contract.count({ where: { agreement: agreementScope(actor), status: { in: ["SENT", "VIEWED", "PARTIALLY_SIGNED"] } } }),
+    db.document.count({ where: { property: propertyScope(actor) } }),
+    db.payment.findMany({ where: { status: "COMPLETED", paidAt: { gte: from }, invoice: { property: propertyScope(actor) } }, select: { amount: true, paidAt: true } }),
   ]);
   const beds = rows.reduce((s, r) => s + r.beds, 0);
   const occupied = rows.reduce((s, r) => s + r.occupied, 0);
+  const trendMonths = Array.from({ length: 6 }, (_, i) => addMonths(startOfMonth(from), i));
+  const revenueTrend = trendMonths.map((m) => ({
+    month: monthLabel(m),
+    revenue: trendPayments.filter((p) => monthLabel(p.paidAt) === monthLabel(m)).reduce((sum, p) => sum + p.amount, 0) / 100,
+  }));
   return {
     currency: settings.currency,
     properties: rows.map((r) => ({ ...r, collected: revenue.get(r.id) ?? 0 })),
     beds,
     occupied,
+    available: beds - occupied,
     occupancy: pct(occupied, beds),
     collected: [...revenue.values()].reduce((s, v) => s + v, 0),
     outstanding: unpaid.reduce((s, i) => s + outstanding(i), 0),
     maintenance,
+    agreements,
+    signatures,
+    documents,
+    revenueTrend,
   };
 }
 

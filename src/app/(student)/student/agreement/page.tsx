@@ -28,7 +28,7 @@ export default async function AgreementPage() {
           <Facts items={[["Property", a.property.name], ["Room", `${a.allocation.bed.room.roomNumber}, ${a.allocation.bed.label}`], ["Term", `${formatDate(a.startDate)} to ${formatDate(a.endDate)}`], ["Monthly rent", formatMoney(a.monthlyRent, a.currency)], ["Deposit", formatMoney(a.depositAmount, a.currency)], ["Signed", formatDateTime(c.signedAt)]]} />
         </Panel>
         <Panel title="Documents">
-          <ul className="space-y-1 text-sm">{c.documents.map((d) => <li key={d.id}><a className="text-brand hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a></li>)}</ul>
+          <ul className="space-y-1 text-sm">{c.documents.map((d) => <li key={d.id}><a className="text-brand-ink hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a></li>)}</ul>
         </Panel>
       </div>
     </>

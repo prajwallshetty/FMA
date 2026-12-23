@@ -39,7 +39,7 @@ export default async function ContractPage({ params }: RecordProps) {
           <Facts items={[["Sent", formatDateTime(c.sentAt)], ["Viewed", formatDateTime(c.viewedAt)], ["Signed", formatDateTime(c.signedAt)], ["Expires", formatDateTime(c.expiresAt)]]} />
         </Panel>
         <Panel title="Documents">
-          <ul className="space-y-1 text-sm">{c.documents.map((d) => <li key={d.id}><a className="text-brand hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a> <span className="text-muted-foreground">v{d.currentVersion}</span></li>)}</ul>
+          <ul className="space-y-1 text-sm">{c.documents.map((d) => <li key={d.id}><a className="text-brand-ink hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a> <span className="text-muted-foreground">v{d.currentVersion}</span></li>)}</ul>
         </Panel>
       </div>
     </>

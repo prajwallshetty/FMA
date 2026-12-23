@@ -23,17 +23,17 @@ export default async function ApplicationPage({ params }: RecordProps) {
         <div className="grid gap-4 lg:col-span-2">
           <Panel title="Request">
             <Facts items={[["Property", a.property?.name], ["Preferred room", a.preferredRoom ? titleCase(a.preferredRoom) : "No preference"], ["Move-in", formatDate(a.moveInDate)], ["Move-out", formatDate(a.moveOutDate)], ["Submitted", formatDate(a.submittedAt)], ["Reviewed by", a.reviewedBy?.name]]} />
-            {a.message && <p className="mt-4 rounded-md bg-muted p-3 text-sm whitespace-pre-line">{a.message}</p>}
-            {a.infoRequest && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">Information requested: {a.infoRequest}</p>}
-            {a.decisionNote && <p className="mt-3 rounded-md bg-muted p-3 text-sm">Decision note: {a.decisionNote}</p>}
+            {a.message && <p className="mt-4 rounded-xl bg-muted p-3 text-sm whitespace-pre-line">{a.message}</p>}
+            {a.infoRequest && <p className="mt-3 rounded-xl bg-warning-soft p-3 text-sm text-warning">Information requested: {a.infoRequest}</p>}
+            {a.decisionNote && <p className="mt-3 rounded-xl bg-muted p-3 text-sm">Decision note: {a.decisionNote}</p>}
           </Panel>
           <Panel title="Student">
             <Facts items={[["Email", a.student.user.email], ["Phone", a.student.user.phone], ["Institution", a.student.institution], ["Course", a.student.courseOfStudy]]} />
-            <p className="mt-3 text-sm"><Link href={`${base}/students/${a.studentId}`} className="text-brand hover:underline">Open full profile</Link></p>
+            <p className="mt-3 text-sm"><Link href={`${base}/students/${a.studentId}`} className="text-brand-ink hover:underline">Open full profile</Link></p>
           </Panel>
           {a.student.documents.length > 0 && (
             <Panel title="Supporting documents">
-              <ul className="space-y-1 text-sm">{a.student.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand hover:underline">{d.title}</a></li>)}</ul>
+              <ul className="space-y-1 text-sm">{a.student.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand-ink hover:underline">{d.title}</a></li>)}</ul>
             </Panel>
           )}
         </div>
@@ -59,7 +59,7 @@ export default async function ApplicationPage({ params }: RecordProps) {
           {a.status === "APPROVED" && a.allocations.length === 0 && (
             <Panel title="Next step"><p className="mb-3 text-sm text-muted-foreground">This student is approved and needs a room.</p><LinkButton href={`${base}/allocations/new?application=${a.id}`}>Allocate room</LinkButton></Panel>
           )}
-          {a.allocations.length > 0 && <Panel title="Allocation"><Link href={`${base}/allocations/${a.allocations[0].id}`} className="text-sm text-brand hover:underline">View allocation</Link></Panel>}
+          {a.allocations.length > 0 && <Panel title="Allocation"><Link href={`${base}/allocations/${a.allocations[0].id}`} className="text-sm text-brand-ink hover:underline">View allocation</Link></Panel>}
         </div>
       </div>
     </>

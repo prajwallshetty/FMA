@@ -51,6 +51,19 @@ export async function listCleaningTasks(actor: Actor, params: ListParams) {
   return { rows, total };
 }
 
+/** Counts for the cleaning dashboard tiles. Scoped exactly like the list. */
+export async function cleaningSummary(actor: Actor) {
+  assertCan(actor, "cleaning.read");
+  const scope = cleaningScope(actor);
+  const [open, inProgress, attention, completed] = await Promise.all([
+    db.cleaningTask.count({ where: { AND: [scope, { status: { in: [CleaningStatus.ASSIGNED, CleaningStatus.ACCEPTED] } }] } }),
+    db.cleaningTask.count({ where: { AND: [scope, { status: CleaningStatus.IN_PROGRESS }] } }),
+    db.cleaningTask.count({ where: { AND: [scope, { status: CleaningStatus.REQUIRES_ATTENTION }] } }),
+    db.cleaningTask.count({ where: { AND: [scope, { status: CleaningStatus.COMPLETED }] } }),
+  ]);
+  return { open, inProgress, attention, completed };
+}
+
 export async function cleanerTasks(actor: Actor, history: boolean) {
   assertCan(actor, "cleaning.work");
   const done: CleaningStatus[] = ["COMPLETED", "REJECTED"];

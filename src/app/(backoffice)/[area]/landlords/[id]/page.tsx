@@ -38,7 +38,7 @@ export default async function LandlordPage({ params }: RecordProps) {
             ))}</ul>
           )}
         </Panel>
-        {l.documents.length > 0 && <Panel title="Documents"><ul className="space-y-1 text-sm">{l.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand hover:underline">{d.title}</a></li>)}</ul></Panel>}
+        {l.documents.length > 0 && <Panel title="Documents"><ul className="space-y-1 text-sm">{l.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand-ink hover:underline">{d.title}</a></li>)}</ul></Panel>}
         {write && <Panel title="Edit" className="max-w-3xl"><ActionForm action={updateLandlord} submit="Save changes" className="sm:grid-cols-2"><input type="hidden" name="id" value={id} /><LandlordFields values={l} lockEmail /></ActionForm></Panel>}
       </div>
     </>

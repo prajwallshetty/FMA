@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
 import { ActionButton, ActionForm, BulkBar, Field, RowCheckbox } from "@/components/forms/form";
-import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { AlertCircle, CalendarClock, TrendingUp, Wallet } from "lucide-react";
+import { Kpi, KpiGrid, LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
 import { formatDate, formatMoney, isoDate, moneyInput, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { generateInvoices, recordPayment, sendReminders, updateSchedule } from "@/modules/rent/actions";
-import { listInvoices, listSchedules } from "@/modules/rent/service";
+import { listInvoices, listSchedules, rentSummary } from "@/modules/rent/service";
 import { outstanding } from "@/modules/rent/status";
 import { propertyOptions } from "@/modules/properties/service";
 import { InvoiceStatus, PaymentMethod } from "@/generated/prisma/enums";
 
-export const metadata: Metadata = { title: "Rent" };
+export const metadata: Metadata = { title: "Rent & Payments" };
 
 const manualMethods = enumOptions(PaymentMethod, titleCase).filter((m) => m.value !== "CARD");
 
@@ -20,14 +21,26 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
   const { actor, base } = await backOffice(params);
   const raw = await searchParams;
   const list = parseList(raw, { sortable: ["amount", "number", "dueDate"], defaultSort: "dueDate" });
-  const [{ rows, total }, schedules, properties] = await Promise.all([listInvoices(actor, list), listSchedules(actor, parseList({}, { sortable: [], defaultSort: "" })), propertyOptions(actor)]);
+  const [{ rows, total }, schedules, properties, summary] = await Promise.all([
+    listInvoices(actor, list),
+    listSchedules(actor, parseList({}, { sortable: [], defaultSort: "" })),
+    propertyOptions(actor),
+    rentSummary(actor),
+  ]);
+  const basePath = `${base}/rent`;
   return (
     <>
       <PageHeader
-        title="Rent"
+        title="Rent & Payments"
         description="Invoices, balances and rent schedules."
         actions={<><LinkButton variant="outline" href={`${base}/payments`}>Payments</LinkButton><ActionButton action={generateInvoices} variant="default" size="lg">Generate invoices</ActionButton></>}
       />
+      <KpiGrid>
+        <Kpi label="Outstanding" value={formatMoney(summary.outstanding, summary.currency)} hint="Across all unpaid invoices" href={basePath} icon={Wallet} tone={summary.outstanding ? "warning" : "default"} />
+        <Kpi label="Overdue" value={formatMoney(summary.overdue, summary.currency)} hint={`${summary.overdueCount} ${summary.overdueCount === 1 ? "invoice" : "invoices"} past due`} href={`${basePath}?status=OVERDUE`} icon={AlertCircle} tone={summary.overdueCount ? "danger" : "default"} />
+        <Kpi label="Collected" value={formatMoney(summary.collected30, summary.currency)} hint="Last 30 days" href={`${base}/payments`} icon={TrendingUp} tone="success" />
+        <Kpi label="Due this week" value={summary.dueSoon} hint="Invoices falling due" href={`${basePath}?status=PENDING`} icon={CalendarClock} tone="brand" />
+      </KpiGrid>
       <Panel flush className="mb-4">
         <BulkBar action={sendReminders} label="Send reminders">
           <DataTable
@@ -58,8 +71,8 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
                 align: "right",
                 render: (i) => outstanding(i) > 0 && (
                   <details className="relative">
-                    <summary className="cursor-pointer text-xs text-brand">Record payment</summary>
-                    <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
+                    <summary className="cursor-pointer text-xs text-brand-ink">Record payment</summary>
+                    <div className="absolute right-0 z-10 mt-1 w-64 rounded-2xl border border-border bg-card p-3 text-left shadow-raised">
                       <ActionForm action={recordPayment} submit="Record">
                         <input type="hidden" name="invoiceId" value={i.id} />
                         <Field name="amount" label="Amount" defaultValue={moneyInput(outstanding(i))} required />
@@ -95,7 +108,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
               render: (s) => (
                 <details className="relative">
                   <summary className="cursor-pointer">{formatMoney(s.monthlyAmount, s.currency)}, due day {s.dueDay}</summary>
-                  <div className="absolute right-0 z-10 mt-1 w-60 rounded-md border border-border bg-card p-3 text-left shadow-md">
+                  <div className="absolute right-0 z-10 mt-1 w-60 rounded-2xl border border-border bg-card p-3 text-left shadow-raised">
                     <ActionForm action={updateSchedule} submit="Save">
                       <input type="hidden" name="id" value={s.id} />
                       <Field name="monthlyAmount" label="Monthly rent" defaultValue={moneyInput(s.monthlyAmount)} required hint="Applies to future invoices." />

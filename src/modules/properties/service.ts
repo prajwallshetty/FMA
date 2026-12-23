@@ -88,6 +88,8 @@ export async function listProperties(actor: Actor, params: ListParams) {
       where,
       include: {
         landlord: { select: { contactName: true, companyName: true } },
+        // One image is enough for the card grid; the detail page loads them all.
+        images: { orderBy: { position: "asc" }, take: 1, select: { id: true, altText: true } },
         rooms: { where: { archivedAt: null }, include: roomInclude(on) },
       },
       orderBy: params.sort === "city" ? { city: params.dir } : params.sort === "name" ? { name: params.dir } : { createdAt: params.dir },

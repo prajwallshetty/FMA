@@ -21,11 +21,11 @@ export default async function AllocationPage({ params }: RecordProps) {
       <PageHeader title={a.student.user.name} description={`${a.bed.room.property.name}, room ${a.bed.room.roomNumber}`} crumbs={[{ label: "Allocations", href: `${base}/allocations` }, { label: a.student.user.name }]} actions={<StatusBadge status={a.status} />} />
       <div className="grid max-w-3xl gap-4">
         <Panel title="Allocation">
-          <Facts items={[["Bed", a.bed.label], ["Start", formatDate(a.startDate)], ["End", formatDate(a.endDate)], ["Student", <Link key="s" href={`${base}/students/${a.studentId}`} className="text-brand hover:underline">Open profile</Link>]]} />
+          <Facts items={[["Bed", a.bed.label], ["Start", formatDate(a.startDate)], ["End", formatDate(a.endDate)], ["Student", <Link key="s" href={`${base}/students/${a.studentId}`} className="text-brand-ink hover:underline">Open profile</Link>]]} />
         </Panel>
         {a.agreement && (
           <Panel title="Rental agreement">
-            <Facts items={[["Reference", a.agreement.reference], ["Monthly rent", formatMoney(a.agreement.monthlyRent, a.agreement.currency)], ["Deposit", formatMoney(a.agreement.depositAmount, a.agreement.currency)], ["Agreement status", <StatusBadge key="a" status={a.agreement.status} />], ["Contract", contract ? <Link key="c" href={`${base}/contracts/${contract.id}`} className="text-brand hover:underline">Open contract</Link> : null]]} />
+            <Facts items={[["Reference", a.agreement.reference], ["Monthly rent", formatMoney(a.agreement.monthlyRent, a.agreement.currency)], ["Deposit", formatMoney(a.agreement.depositAmount, a.agreement.currency)], ["Agreement status", <StatusBadge key="a" status={a.agreement.status} />], ["Contract", contract ? <Link key="c" href={`${base}/contracts/${contract.id}`} className="text-brand-ink hover:underline">Open contract</Link> : null]]} />
           </Panel>
         )}
         {a.status === "RESERVED" && <Panel title="Cancel"><ActionButton action={cancelAllocation} fields={{ id }} variant="destructive" size="lg" confirm={{ title: "Cancel this reservation?", description: "The bed is released and any unsigned contract is cancelled.", label: "Cancel reservation" }}>Cancel reservation</ActionButton></Panel>}

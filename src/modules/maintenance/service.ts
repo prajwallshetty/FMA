@@ -24,6 +24,20 @@ const include = {
   events: { orderBy: { createdAt: "asc" as const }, include: { actor: { select: { name: true } } } },
 } satisfies Prisma.MaintenanceRequestInclude;
 
+/** Counts for the maintenance dashboard tiles. Scoped exactly like the list. */
+export async function maintenanceSummary(actor: Actor) {
+  assertCan(actor, "maintenance.read");
+  const scope = maintenanceScope(actor);
+  const openStatuses = { status: { notIn: [MaintenanceStatus.RESOLVED, MaintenanceStatus.CLOSED] } };
+  const [open, urgent, inProgress, resolved] = await Promise.all([
+    db.maintenanceRequest.count({ where: { AND: [scope, openStatuses] } }),
+    db.maintenanceRequest.count({ where: { AND: [scope, openStatuses, { priority: { in: [MaintenancePriority.HIGH, MaintenancePriority.URGENT] } }] } }),
+    db.maintenanceRequest.count({ where: { AND: [scope, { status: MaintenanceStatus.IN_PROGRESS }] } }),
+    db.maintenanceRequest.count({ where: { AND: [scope, { status: MaintenanceStatus.RESOLVED }] } }),
+  ]);
+  return { open, urgent, inProgress, resolved };
+}
+
 export async function listMaintenance(actor: Actor, params: ListParams) {
   assertCan(actor, "maintenance.read");
   const status = enumFilter(params.filter("status"), MaintenanceStatus);

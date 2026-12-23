@@ -29,12 +29,12 @@ export default async function StudentApplication({ params }: { params: Promise<{
       />
       <div className="grid max-w-3xl gap-4">
         {a.infoRequest && (
-          <div className="rounded-md bg-warning-soft p-3 text-sm text-warning">
+          <div className="rounded-xl bg-warning-soft p-3 text-sm text-warning">
             <p>We need more information: {a.infoRequest}</p>
             <div className="mt-2"><LinkButton variant="outline" href="/student/documents">Upload a document</LinkButton></div>
           </div>
         )}
-        {a.decisionNote && <p className="rounded-md bg-muted p-3 text-sm">{a.decisionNote}</p>}
+        {a.decisionNote && <p className="rounded-xl bg-muted p-3 text-sm">{a.decisionNote}</p>}
         {editable ? (
           <Panel title="Your application">
             <ApplicationForm

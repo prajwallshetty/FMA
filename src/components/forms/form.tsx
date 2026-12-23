@@ -33,7 +33,7 @@ export function useHydrated() {
   return useSyncExternalStore(subscribeNever, () => true, () => false);
 }
 
-export function Submit({ children, variant, size, className }: { children: ReactNode; variant?: "default" | "outline" | "destructive" | "secondary" | "ghost"; size?: "default" | "sm" | "lg"; className?: string }) {
+export function Submit({ children, variant, size, className }: { children: ReactNode; variant?: "default" | "navy" | "outline" | "destructive" | "secondary" | "ghost"; size?: "default" | "sm" | "lg"; className?: string }) {
   const { pending } = useFormStatus();
   const hydrated = useHydrated();
   return (
@@ -89,7 +89,7 @@ type FieldProps = {
   capture?: "environment";
 };
 
-const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+const selectClass = "h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50";
 
 export function Field({ name, label, options, emptyOption, rows, hint, className, defaultValue, type = "text", ...rest }: FieldProps) {
   const { fieldErrors } = useContext(FormContext);
@@ -112,7 +112,7 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
       ) : rows ? (
         <Textarea {...shared} rows={rows} defaultValue={defaultValue ?? ""} required={rest.required} placeholder={rest.placeholder} />
       ) : (
-        <Input {...shared} {...rest} type={type} className="h-9" defaultValue={type === "file" ? undefined : (defaultValue ?? "")} />
+        <Input {...shared} {...rest} type={type} defaultValue={type === "file" ? undefined : (defaultValue ?? "")} />
       )}
       {(error || hint) && <p id={`${id}-note`} className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>{error ?? hint}</p>}
     </div>
@@ -122,7 +122,7 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
 export function CheckField({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 rounded border-input accent-[var(--primary)]" />
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 rounded border-input accent-[var(--brand)]" />
       {label}
     </label>
   );
@@ -136,7 +136,7 @@ export function ActionButton({
   fields?: Record<string, string | undefined>;
   children: ReactNode;
   confirm?: { title: string; description: string; label?: string };
-  variant?: "default" | "outline" | "destructive" | "secondary" | "ghost";
+  variant?: "default" | "navy" | "outline" | "destructive" | "secondary" | "ghost";
   size?: "default" | "sm" | "lg";
   className?: string;
 }) {
@@ -185,7 +185,7 @@ export function ActionButton({
 
 export function AutoSubmitSelect({ name, value, options, label }: { name: string; value?: string; options: { value: string; label: string }[]; label: string }) {
   return (
-    <select aria-label={label} name={name} defaultValue={value ?? ""} className={cn(selectClass, "w-auto max-w-48")} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
+    <select aria-label={label} name={name} defaultValue={value ?? ""} className={cn(selectClass, "w-auto max-w-48 rounded-full border-transparent bg-muted")} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
       <option value="">{label}: all</option>
       {options.map((o) => (
         <option key={o.value} value={o.value}>{o.label}</option>
@@ -203,7 +203,7 @@ export function BulkBar({ action, label, children }: { action: FormAction; label
   // this one through their form attribute.
   return (
     <>
-      <form id={BULK_FORM} action={dispatch} className="flex items-center gap-2 border-b border-border bg-muted/50 px-4 py-2">
+      <form id={BULK_FORM} action={dispatch} className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2.5 sm:px-5">
         <span className="text-xs text-muted-foreground">Select rows, then</span>
         <Button type="submit" size="sm" variant="outline" disabled={pending || !hydrated}>{label}</Button>
       </form>
@@ -213,5 +213,5 @@ export function BulkBar({ action, label, children }: { action: FormAction; label
 }
 
 export function RowCheckbox({ value }: { value: string }) {
-  return <input type="checkbox" form={BULK_FORM} name="ids" value={value} aria-label="Select row" className="size-4 rounded border-input accent-[var(--primary)]" />;
+  return <input type="checkbox" form={BULK_FORM} name="ids" value={value} aria-label="Select row" className="size-4 rounded border-input accent-[var(--brand)]" />;
 }

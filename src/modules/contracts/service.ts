@@ -31,6 +31,19 @@ const contractInclude = {
   documents: { where: { deletedAt: null }, orderBy: { createdAt: "desc" as const } },
 } satisfies Prisma.ContractInclude;
 
+/** Signature-status counts for the Documents & E-Sign overview. */
+export async function contractSummary(actor: Actor) {
+  assertCan(actor, "agreements.read");
+  const scope = { agreement: agreementScope(actor) };
+  const [awaiting, signed, drafts, expired] = await Promise.all([
+    db.contract.count({ where: { AND: [scope, { status: { in: [ContractStatus.SENT, ContractStatus.VIEWED, ContractStatus.PARTIALLY_SIGNED] } }] } }),
+    db.contract.count({ where: { AND: [scope, { status: ContractStatus.SIGNED }] } }),
+    db.contract.count({ where: { AND: [scope, { status: ContractStatus.DRAFT }] } }),
+    db.contract.count({ where: { AND: [scope, { status: ContractStatus.EXPIRED }] } }),
+  ]);
+  return { awaiting, signed, drafts, expired };
+}
+
 export async function listContracts(actor: Actor, params: ListParams) {
   assertCan(actor, "agreements.read");
   const status = enumFilter(params.filter("status"), ContractStatus);

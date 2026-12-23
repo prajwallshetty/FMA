@@ -71,8 +71,8 @@ export async function DocumentsPanel({ actor, params, basePath, linkOptions }: {
                   <a aria-label={`Download ${d.title}`} href={`/api/documents/${d.id}/download`} className="rounded p-1.5 text-muted-foreground hover:bg-muted"><Download className="size-4" /></a>
                   {canWrite && !student && (
                     <details className="relative">
-                      <summary className="cursor-pointer rounded px-1.5 py-1 text-xs text-brand hover:bg-muted">New version</summary>
-                      <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
+                      <summary className="cursor-pointer rounded px-1.5 py-1 text-xs text-brand-ink hover:bg-muted">New version</summary>
+                      <div className="absolute right-0 z-10 mt-1 w-64 rounded-2xl border border-border bg-card p-3 text-left shadow-raised">
                         <ActionForm action={uploadVersion} submit="Upload" reset>
                           <input type="hidden" name="id" value={d.id} />
                           <Field name="file" label="File" type="file" required />
@@ -130,7 +130,7 @@ export function PhotoGrid({ photos, kind }: { photos: { id: string; label: strin
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {photos.map((p) => (
-        <a key={p.id} href={`/api/photos/${kind}/${p.id}`} target="_blank" rel="noreferrer" className="group relative block aspect-[4/3] overflow-hidden rounded-md bg-muted">
+        <a key={p.id} href={`/api/photos/${kind}/${p.id}`} target="_blank" rel="noreferrer" className="group relative block aspect-[4/3] overflow-hidden rounded-xl bg-muted">
           {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived URLs cannot go through the image optimizer */}
           <img src={`/api/photos/${kind}/${p.id}`} alt={p.label} className="h-full w-full object-cover" loading="lazy" />
           <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{p.label}</span>
@@ -158,9 +158,9 @@ export function PropertyMap({ name, address }: { name: string; address: string }
   const query = encodeURIComponent(`${name}, ${address}`);
   return (
     <div className="space-y-2">
-      {key && <iframe title={`Map of ${name}`} className="h-56 w-full rounded-md border border-border" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps/embed/v1/place?key=${key}&q=${query}`} />}
+      {key && <iframe title={`Map of ${name}`} className="h-56 w-full rounded-xl border border-border" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps/embed/v1/place?key=${key}&q=${query}`} />}
       <p className="text-sm">{address}</p>
-      <a className="text-sm text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${query}`}>Get directions in Google Maps</a>
+      <a className="text-sm text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${query}`}>Get directions in Google Maps</a>
     </div>
   );
 }

@@ -20,7 +20,7 @@ export default async function SandboxSign({ params }: { params: Promise<{ id: st
       <SandboxNotice>Sandbox signing. This simulates DocuSign and is not legally binding.</SandboxNotice>
       <div className="rounded-lg border border-border bg-card p-6">
         <p className="text-lg font-semibold text-primary">{contract.agreement.reference}</p>
-        {contract.documents[0] && <a className="text-sm text-brand hover:underline" target="_blank" rel="noreferrer" href={`/api/documents/${contract.documents[0].id}/download?inline=1`}>Read the agreement</a>}
+        {contract.documents[0] && <a className="text-sm text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={`/api/documents/${contract.documents[0].id}/download?inline=1`}>Read the agreement</a>}
         <div className="mt-4 flex gap-2">
           <ActionButton action={sandboxSign} fields={{ envelopeId: id, status: "VIEWED" }} size="lg">Mark as viewed</ActionButton>
           <ActionButton action={sandboxSign} fields={{ envelopeId: id, status: "SIGNED" }} variant="default" size="lg">Sign agreement</ActionButton>
