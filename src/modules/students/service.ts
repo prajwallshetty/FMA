@@ -5,6 +5,7 @@ import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { studentScope } from "@/lib/permissions/scope";
+import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
 import { createInvitationRecord, deliverInvitation } from "@/modules/invitations/service";
 import { createUserWithRole } from "@/modules/users/service";
 import { RoleName, StudentStatus } from "@/generated/prisma/enums";
@@ -111,4 +112,23 @@ export async function studentOptions(actor: Actor) {
     orderBy: { user: { name: "asc" } },
     take: 500,
   });
+}
+
+export async function addStudentNote(actor: Actor, studentId: string, body: string) {
+  assertCan(actor, "students.write");
+  const student = await db.student.findFirst({ where: { AND: [{ id: studentId }, studentScope(actor)] }, select: { id: true } });
+  if (!student) throw new NotFoundError();
+  await db.studentNote.create({ data: { studentId, authorId: actor.userId, body } });
+  await audit(actor, { action: "student.note_added", entityType: "Student", entityId: studentId });
+}
+
+// The photo is stored privately and served through /api/photos/student/<id>,
+// which re-checks who is asking.
+export async function setStudentPhoto(actor: Actor, studentId: string, file: FormDataEntryValue | null) {
+  assertCan(actor, "students.write");
+  const student = await db.student.findFirst({ where: { AND: [{ id: studentId }, studentScope(actor)] }, select: { userId: true } });
+  if (!student) throw new NotFoundError();
+  const stored = await storeUpload(file, `students/${studentId}/photo`, IMAGE_TYPES, actor.userId);
+  await db.user.update({ where: { id: student.userId }, data: { photoKey: stored.storageKey } });
+  await audit(actor, { action: "student.photo_updated", entityType: "Student", entityId: studentId });
 }

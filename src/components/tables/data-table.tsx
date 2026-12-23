@@ -8,7 +8,21 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ListParams } from "@/lib/list";
 
-export type Column<T> = { key: string; label: string; sortKey?: string; align?: "right"; render: (row: T) => ReactNode; hideOnMobile?: boolean };
+export type Column<T> = {
+  key: string;
+  label: string;
+  sortKey?: string;
+  align?: "right";
+  render: (row: T) => ReactNode;
+  /** Hide this column in the table below the `lg` breakpoint. */
+  hideOnMobile?: boolean;
+  /** Show this column in the table only from the given breakpoint up. Phone cards always show every column. */
+  from?: "lg" | "xl" | "2xl";
+};
+
+// Written out in full so Tailwind can see every class.
+const FROM = { lg: "hidden lg:table-cell", xl: "hidden xl:table-cell", "2xl": "hidden 2xl:table-cell" } as const;
+const hidden = <T,>(c: Column<T>) => (c.from ? FROM[c.from] : c.hideOnMobile ? FROM.lg : undefined);
 export type Filter = { name: string; label: string; options: { value: string; label: string }[] };
 
 function href(base: string, params: ListParams, change: Record<string, string | undefined>) {
@@ -104,7 +118,7 @@ export function DataTable<T>({
                     const active = c.sortKey && params.sort === c.sortKey;
                     const next = active && params.dir === "desc" ? "asc" : "desc";
                     return (
-                      <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-semibold whitespace-nowrap sm:px-5", c.align === "right" && "text-right", c.hideOnMobile && "hidden lg:table-cell")}>
+                      <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-semibold whitespace-nowrap sm:px-5", c.align === "right" && "text-right", hidden(c))}>
                         {c.sortKey ? (
                           <Link href={href(basePath, params, { sort: c.sortKey, dir: next, page: undefined })} className="inline-flex items-center gap-1 transition-colors hover:text-brand-ink">
                             {c.label}
@@ -123,7 +137,7 @@ export function DataTable<T>({
                   <tr key={rowKey(row)} className="border-b border-border transition-colors last:border-0 hover:bg-brand-soft/35">
                     {select && <td className="px-4 py-3 sm:px-5">{select(row)}</td>}
                     {columns.map((c) => (
-                      <td key={c.key} className={cn("px-4 py-3 align-middle whitespace-nowrap sm:px-5", c.align === "right" && "tabular text-right", c.hideOnMobile && "hidden lg:table-cell")}>
+                      <td key={c.key} className={cn("px-4 py-3 align-middle whitespace-nowrap sm:px-5", c.align === "right" && "tabular text-right", hidden(c))}>
                         {c.render(row)}
                       </td>
                     ))}

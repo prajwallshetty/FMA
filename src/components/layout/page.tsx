@@ -67,7 +67,7 @@ const KPI_TONES = {
  * figure and an optional hint. When `href` is given the whole tile is the link
  * and an arrow appears, matching the mobile reference.
  */
-export function Kpi({ label, value, hint, href, tone = "default", icon: IconGlyph }: { label: string; value: ReactNode; hint?: string; href?: string; tone?: keyof typeof KPI_TONES; icon?: Icon }) {
+export function Kpi({ label, value, hint, href, tone = "default", icon: IconGlyph }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; tone?: keyof typeof KPI_TONES; icon?: Icon }) {
   const palette = KPI_TONES[tone];
   const body = (
     <>
@@ -174,7 +174,7 @@ export function ListRow({ icon, title, meta, trailing, href, className }: { icon
 }
 
 /** Round avatar with initials, used in activity feeds and people lists. */
-export function Avatar({ name, className }: { name: string; className?: string }) {
+export function Avatar({ name, className, studentId }: { name: string; className?: string; studentId?: string }) {
   const initials =
     name
       .split(/\s+/)
@@ -183,8 +183,14 @@ export function Avatar({ name, className }: { name: string; className?: string }
       .map((p) => p[0]?.toUpperCase() ?? "")
       .join("") || "?";
   return (
-    <span className={cn("flex size-9 items-center justify-center rounded-full bg-brand-soft text-[0.7rem] font-bold text-brand-ink", className)} aria-hidden>
+    <span className={cn("relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-[0.7rem] font-bold text-brand-ink", className)} aria-hidden>
       {initials}
+      {studentId && (
+        // The photo is private, so it is read through an authorized redirect route.
+        // If it fails to load the initials underneath stay visible.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/api/photos/student/${studentId}`} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />
+      )}
     </span>
   );
 }

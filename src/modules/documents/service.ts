@@ -139,6 +139,9 @@ export async function photoUrl(actor: Actor, kind: string, id: string) {
       where: { id, property: actor.role === RoleName.STUDENT ? { isListed: true, archivedAt: null } : propertyScope(actor) },
     });
     key = image?.storageKey;
+  } else if (kind === "student") {
+    const student = await db.student.findFirst({ where: { AND: [{ id }, studentScope(actor)] }, select: { user: { select: { photoKey: true } } } });
+    key = student?.user.photoKey ?? undefined;
   } else if (kind === "cleaning") {
     const photo = await db.cleaningPhoto.findFirst({ where: { id, task: cleaningScope(actor) } });
     key = photo?.storageKey;
