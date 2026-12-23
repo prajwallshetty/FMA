@@ -147,6 +147,8 @@ export async function photoUrl(actor: Actor, kind: string, id: string) {
     assertCan(actor, "students.read");
     const student = await db.student.findFirst({ where: { AND: [{ id }, studentScope(actor)] }, select: { photoKey: true } });
     key = student?.photoKey ?? undefined;
+  } else if (kind === "verification") {
+    key = await (await import("@/modules/verification/service")).evidenceKey(actor, id);
   } else if (kind === "inspection") {
     const photo = await db.inspectionPhoto.findFirst({
       where: {

@@ -36,7 +36,8 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  // A portal link is itself the key, so it must never be sent on as a referrer.
+  response.headers.set("Referrer-Policy", /^\/(student|landlord)\//.test(pathname) ? "no-referrer" : "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
   if (!dev) response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
   return response;

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, CheckField, Field } from "@/components/forms/form";
 import { StudentProfileFields } from "@/components/forms/student-fields";
 import { Panel } from "@/components/layout/page";
+import { PrivacyPanel } from "@/components/layout/privacy-panel";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
 import { load } from "@/lib/load";
 import { can } from "@/lib/permissions/actor";
@@ -33,6 +34,7 @@ export default async function EditStudent({ params }: RecordProps) {
           <CheckField name="whatsappOptIn" label="Student agrees to receive WhatsApp messages" defaultChecked={s.whatsappOptIn} />
         </ActionForm>
       </Panel>
+      {actor.role === "ADMIN" && <PrivacyPanel person="student" id={s.id} erasedAt={s.erasedAt} />}
     </div>
   );
 }

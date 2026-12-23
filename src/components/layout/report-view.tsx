@@ -1,5 +1,5 @@
 import { RecordTable } from "@/components/tables/data-table";
-import { ReportBars } from "@/components/charts/charts";
+import { ReportBars } from "@/components/charts/lazy";
 import { AutoSubmitSelect } from "@/components/forms/form";
 import { EmptyState, Kpi, KpiGrid, LinkButton, Panel } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";

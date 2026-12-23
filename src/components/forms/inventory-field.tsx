@@ -33,7 +33,7 @@ export function InventoryField({ name, label, items, conditions, compare }: { na
               {[...new Set([...conditions, row.condition])].map((c) => <option key={c}>{c}</option>)}
             </select>
             <Input aria-label={`Note on item ${index + 1}`} value={row.notes ?? ""} maxLength={200} placeholder="Note (optional)" onChange={(e) => change(row.key, { notes: e.target.value })} className="bg-card max-sm:col-span-3" />
-            {row.was && <p className="col-span-full text-xs text-muted-foreground">At check-in: {row.was}</p>}
+            {row.was && <p className="col-span-full text-xs sm:order-last text-muted-foreground">At check-in: {row.was}</p>}
           </li>
         ))}
       </ul>

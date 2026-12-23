@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BedDouble, ClipboardList, CreditCard, DoorOpen, FileSignature, LogIn, LogOut, Sparkles, TriangleAlert, Wallet, Wrench } from "lucide-react";
 import { AutoSubmitSelect, ActionButton } from "@/components/forms/form";
-import { DonutChart, StatusBars, TrendChart } from "@/components/charts/charts";
+import { DonutChart, StatusBars, TrendChart } from "@/components/charts/lazy";
 import { WeekBars } from "@/components/charts/bars";
 import { FilterBar } from "@/components/layout/filter-bar";
 import { Avatar, EmptyState, HeroStat, Kpi, KpiGrid, LinkButton, ListRow, PageHeader, Panel } from "@/components/layout/page";

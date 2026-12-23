@@ -35,6 +35,7 @@ async function main() {
     CRON_SECRET: "e2e-cron-secret",
     SANDBOX_DIR: E2E_SANDBOX,
     ALLOW_SANDBOX: "true",
+    VERIFICATION_TOKEN: "e2e-verification-token-e2e-verification",
   };
   execSync("npx prisma migrate deploy", { env, stdio: "pipe" });
   execSync("npx tsx prisma/seed.ts", { env, stdio: "pipe" });

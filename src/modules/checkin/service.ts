@@ -19,11 +19,33 @@ import type { Prisma } from "@/generated/prisma/client";
 
 export type InventoryItem = { item: string; condition: string; quantity: number; notes?: string };
 
-export async function listCheckInsAndOuts(actor: Actor) {
+const LIST_SIZE = 50;
+
+/** `q` narrows every list by student, property or room. `stay` is the one being worked on, wherever it is in the lists. */
+export async function listCheckInsAndOuts(actor: Actor, { q = "", stay }: { q?: string; stay?: string } = {}) {
   assertCan(actor, "checkin.read");
-  const [checkIns, checkOuts, readyForCheckIn, readyForCheckOut] = await Promise.all([
+  const found = q.trim() ? { contains: q.trim(), mode: "insensitive" as const } : null;
+  const search: Prisma.RoomAllocationWhereInput = found
+    ? { OR: [{ student: { name: found } }, { bed: { room: { OR: [{ roomNumber: found }, { property: { name: found } }] } } }] }
+    : {};
+  const past = found ? { OR: [{ student: { name: found } }, { room: { roomNumber: found } }, { property: { name: found } }] } : {};
+  const arriving: Prisma.RoomAllocationWhereInput = { AND: [allocationScope(actor), { status: { in: ["RESERVED", "ACTIVE"] }, checkIn: null }] };
+  // A stay that ran past its end date is closed by the nightly job but still needs its inspection.
+  const leaving: Prisma.RoomAllocationWhereInput = { AND: [allocationScope(actor), { checkOut: null }, { OR: [{ status: "ACTIVE" }, { status: "ENDED", checkIn: { isNot: null } }] }] };
+  const arrivingInclude = {
+    student: { select: { id: true, name: true } },
+    bed: { include: { room: { include: { property: { select: { id: true, name: true } } } } } },
+    agreement: { include: { deposit: true, contracts: { orderBy: { createdAt: "desc" }, take: 1 } } },
+  } satisfies Prisma.RoomAllocationInclude;
+  const leavingInclude = {
+    student: { select: { id: true, name: true } },
+    bed: { include: { room: { include: { property: { select: { id: true, name: true } } } } } },
+    agreement: { include: { deposit: true } },
+    checkIn: { select: { inventory: true, checkInDate: true } },
+  } satisfies Prisma.RoomAllocationInclude;
+  const [checkIns, checkOuts, readyForCheckIn, readyForCheckOut, checkInCount, checkOutCount, chosenArrival, chosenDeparture] = await Promise.all([
     db.checkIn.findMany({
-      where: checkInScope(actor),
+      where: { AND: [checkInScope(actor), past] },
       include: {
         student: { select: { id: true, name: true } },
         property: { select: { id: true, name: true } },
@@ -32,10 +54,10 @@ export async function listCheckInsAndOuts(actor: Actor) {
         photos: true,
       },
       orderBy: { checkInDate: "desc" },
-      take: 100,
+      take: LIST_SIZE,
     }),
     db.checkOut.findMany({
-      where: checkOutScope(actor),
+      where: { AND: [checkOutScope(actor), past] },
       include: {
         student: { select: { id: true, name: true } },
         property: { select: { id: true, name: true } },
@@ -44,34 +66,16 @@ export async function listCheckInsAndOuts(actor: Actor) {
         photos: true,
       },
       orderBy: { checkOutDate: "desc" },
-      take: 100,
+      take: LIST_SIZE,
     }),
-    db.roomAllocation.findMany({
-      where: {
-        AND: [allocationScope(actor), { status: { in: ["RESERVED", "ACTIVE"] }, checkIn: null }],
-      },
-      include: {
-        student: { select: { id: true, name: true } },
-        bed: { include: { room: { include: { property: { select: { id: true, name: true } } } } } },
-        agreement: { include: { deposit: true, contracts: { orderBy: { createdAt: "desc" }, take: 1 } } },
-      },
-      orderBy: { startDate: "asc" },
-    }),
-    db.roomAllocation.findMany({
-      where: {
-        // A stay that ran past its end date is closed by the nightly job but still needs its inspection.
-        AND: [allocationScope(actor), { checkOut: null }, { OR: [{ status: "ACTIVE" }, { status: "ENDED", checkIn: { isNot: null } }] }],
-      },
-      include: {
-        student: { select: { id: true, name: true } },
-        bed: { include: { room: { include: { property: { select: { id: true, name: true } } } } } },
-        agreement: { include: { deposit: true } },
-        checkIn: { select: { inventory: true, checkInDate: true } },
-      },
-      orderBy: { endDate: "asc" },
-    }),
+    db.roomAllocation.findMany({ where: { AND: [arriving, search] }, include: arrivingInclude, orderBy: { startDate: "asc" }, take: LIST_SIZE }),
+    db.roomAllocation.findMany({ where: { AND: [leaving, search] }, include: leavingInclude, orderBy: { endDate: "asc" }, take: LIST_SIZE }),
+    db.roomAllocation.count({ where: { AND: [arriving, search] } }),
+    db.roomAllocation.count({ where: { AND: [leaving, search] } }),
+    stay ? db.roomAllocation.findFirst({ where: { AND: [arriving, { id: stay }] }, include: arrivingInclude }) : null,
+    stay ? db.roomAllocation.findFirst({ where: { AND: [leaving, { id: stay }] }, include: leavingInclude }) : null,
   ]);
-  return { checkIns, checkOuts, readyForCheckIn, readyForCheckOut };
+  return { checkIns, checkOuts, readyForCheckIn, readyForCheckOut, checkInCount, checkOutCount, chosenArrival, chosenDeparture };
 }
 
 /** Checked before any photo is stored, so a refused request leaves no files behind. */

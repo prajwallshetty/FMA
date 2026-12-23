@@ -12,6 +12,7 @@ import { getSettings } from "@/lib/settings";
 import { createRule, removeRule, runRemindersNow, saveRule } from "@/modules/messaging/actions";
 import { ensureDefaults } from "@/modules/messaging/reminders";
 import { KIND_ANCHOR, KIND_LABEL } from "@/modules/messaging/templates";
+import { studentOptions } from "@/modules/students/service";
 import type { ReminderRule } from "@/generated/prisma/client";
 
 export const metadata: Metadata = { title: "Reminder settings" };
@@ -30,7 +31,7 @@ export default async function ReminderSettings({ params }: AreaProps) {
     db.reminderRule.findMany({ orderBy: [{ kind: "asc" }, { offsetDays: "asc" }], include: { template: { select: { name: true } } } }),
     db.messageTemplate.findMany({ orderBy: { name: "asc" }, select: { key: true, name: true } }),
     db.property.findMany({ where: { archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.student.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 }),
+    studentOptions(actor),
   ]);
   const picker = students.map((s) => ({ id: s.id, name: s.name }));
 

@@ -11,6 +11,7 @@ const TABS = [
   { label: "Reminders", href: "/admin/settings/reminders" },
   { label: "WhatsApp", href: "/admin/settings/whatsapp" },
   { label: "Integrations", href: "/admin/settings/integrations" },
+  { label: "System verification", href: "/admin/settings/verification" },
   { label: "Audit log", href: "/admin/settings/audit" },
 ];
 

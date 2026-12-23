@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ActionButton, ActionForm } from "@/components/forms/form";
 import { LandlordFields } from "@/components/forms/landlord-fields";
 import { AccessLinkPanel } from "@/components/layout/access-link-panel";
+import { PrivacyPanel } from "@/components/layout/privacy-panel";
 import { EmptyState, Facts, LinkButton, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
@@ -137,6 +138,7 @@ export default async function LandlordPage({ params }: RecordProps) {
             </ActionForm>
           </Panel>
         )}
+        {actor.role === "ADMIN" && <PrivacyPanel person="landlord" id={id} erasedAt={l.erasedAt} />}
       </div>
     </>
   );

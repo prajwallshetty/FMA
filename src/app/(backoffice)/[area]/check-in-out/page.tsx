@@ -5,7 +5,8 @@ import { InventoryField } from "@/components/forms/inventory-field";
 import { EmptyState, Facts, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { PhotoGrid } from "@/components/layout/shared-lists";
 import { enumOptions } from "@/components/tables/data-table";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
@@ -27,14 +28,17 @@ const TABS = ["checkin", "checkout", "history"];
 
 export default async function CheckInOutPage({ params, searchParams }: AreaProps) {
   const { actor, base } = await backOffice(params);
-  const [{ checkIns, checkOuts, readyForCheckIn, readyForCheckOut }, settings, query] = await Promise.all([listCheckInsAndOuts(actor), getSettings(), searchParams]);
+  const query = await searchParams;
+  const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
+  const q = one(query.q)?.slice(0, 100) ?? "";
+  const [lists, settings] = await Promise.all([listCheckInsAndOuts(actor, { q, stay: one(query.stay) }), getSettings()]);
+  const { checkIns, checkOuts, readyForCheckIn, readyForCheckOut, checkInCount, checkOutCount, chosenArrival: arriving, chosenDeparture: leaving } = lists;
   const today = isoDate(todayIn(settings.timeZone));
   const money = (amount: number) => formatMoney(amount, settings.currency);
   const tab = typeof query.tab === "string" && TABS.includes(query.tab) ? query.tab : "checkin";
-  const arriving = readyForCheckIn.find((a) => a.id === query.stay);
-  const leaving = readyForCheckOut.find((a) => a.id === query.stay);
   const place = (a: { bed: { label: string; room: { roomNumber: string; property: { name: string } } } }) => `${a.bed.room.property.name}, Room ${a.bed.room.roomNumber} (${a.bed.label})`;
-  const link = (which: string, stay?: string) => `${base}/check-in-out?tab=${which}${stay ? `&stay=${stay}` : ""}`;
+  const link = (which: string, stay?: string) => `${base}/check-in-out?tab=${which}${stay ? `&stay=${stay}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const more = (shown: number, total: number) => total > shown && <p className="border-t border-border px-5 py-3 text-sm text-muted-foreground">Showing the first {shown} of {total}. Search to find another stay.</p>;
 
   const signed = arriving?.agreement?.contracts[0]?.status === "SIGNED";
   const incoming = arriving?.agreement?.deposit;
@@ -47,10 +51,15 @@ export default async function CheckInOutPage({ params, searchParams }: AreaProps
   return (
     <>
       <PageHeader title="Check-in and check-out" description="Hand over rooms, inspect them when students leave, and settle deposits." />
+      <form action={`${base}/check-in-out`} className="mb-4 flex max-w-md gap-2">
+        <input type="hidden" name="tab" value={tab} />
+        <Input type="search" name="q" defaultValue={q} placeholder="Search student, property or room" aria-label="Search stays" className="h-10" />
+        <Button type="submit" variant="outline" size="lg">Search</Button>
+      </form>
       <Tabs key={`${tab}-${arriving?.id ?? leaving?.id ?? ""}`} defaultValue={tab} className="gap-4">
         <TabsList>
-          <TabsTrigger value="checkin">Check-in ({readyForCheckIn.length})</TabsTrigger>
-          <TabsTrigger value="checkout">Check-out ({readyForCheckOut.length})</TabsTrigger>
+          <TabsTrigger value="checkin">Check-in ({checkInCount})</TabsTrigger>
+          <TabsTrigger value="checkout">Check-out ({checkOutCount})</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -81,7 +90,7 @@ export default async function CheckInOutPage({ params, searchParams }: AreaProps
           ) : (
             <Panel title="Waiting for check-in" flush>
               {readyForCheckIn.length === 0 ? (
-                <EmptyState title="Nobody is waiting to check in" description="Students appear here once a room is allocated to them." />
+                <EmptyState title={q ? "No match" : "Nobody is waiting to check in"} description={q ? "No stay waiting for check-in matches your search." : "Students appear here once a room is allocated to them."} />
               ) : (
                 <ul>
                   {readyForCheckIn.map((a) => (
@@ -91,6 +100,7 @@ export default async function CheckInOutPage({ params, searchParams }: AreaProps
                   ))}
                 </ul>
               )}
+              {more(readyForCheckIn.length, checkInCount)}
             </Panel>
           )}
         </TabsContent>
@@ -126,7 +136,7 @@ export default async function CheckInOutPage({ params, searchParams }: AreaProps
           ) : (
             <Panel title="Current stays" flush>
               {readyForCheckOut.length === 0 ? (
-                <EmptyState title="No stays to check out" />
+                <EmptyState title={q ? "No match" : "No stays to check out"} />
               ) : (
                 <ul>
                   {readyForCheckOut.map((a) => (
@@ -136,6 +146,7 @@ export default async function CheckInOutPage({ params, searchParams }: AreaProps
                   ))}
                 </ul>
               )}
+              {more(readyForCheckOut.length, checkOutCount)}
             </Panel>
           )}
         </TabsContent>

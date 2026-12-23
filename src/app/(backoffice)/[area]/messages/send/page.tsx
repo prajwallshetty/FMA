@@ -7,6 +7,7 @@ import { backOffice, type AreaProps } from "@/lib/backoffice";
 import { can } from "@/lib/permissions/actor";
 import { sendMessage } from "@/modules/messaging/actions";
 import { db } from "@/lib/database/client";
+import { OPTION_LIMIT } from "@/modules/students/service";
 import { studentScope } from "@/lib/permissions/scope";
 
 export const metadata: Metadata = { title: "Send a message" };
@@ -16,10 +17,10 @@ export default async function SendMessage({ params, searchParams }: AreaProps) {
   if (!can(actor, "notifications.send")) notFound();
   const preselected = (await searchParams).student;
   const students = await db.student.findMany({
-    where: studentScope(actor),
+    where: { AND: [studentScope(actor), { erasedAt: null }] },
     select: { id: true, name: true, whatsappOptIn: true, institution: true, allocations: { where: { status: "ACTIVE" }, take: 1, select: { bed: { select: { room: { select: { roomNumber: true, property: { select: { name: true } } } } } } } } },
     orderBy: { name: "asc" },
-    take: 500,
+    take: OPTION_LIMIT,
   });
   return (
     <Panel title="Send a WhatsApp message" description="Goes only to students who have agreed to WhatsApp and have a valid number; others are listed as not sent." className="max-w-3xl">

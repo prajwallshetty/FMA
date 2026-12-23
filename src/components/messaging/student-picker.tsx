@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
+// Thousands of rows would freeze a phone, so the list shows this many and asks to search.
+const VISIBLE = 100;
+
 export type PickerStudent = { id: string; name: string; detail?: string };
 
 // Searchable multi-select for people. Each ticked student posts as `name`, so it
@@ -10,7 +13,7 @@ export type PickerStudent = { id: string; name: string; detail?: string };
 export function StudentPicker({ name = "studentIds", students, defaultSelected = [], label = "Students", hint }: { name?: string; students: PickerStudent[]; defaultSelected?: string[]; label?: string; hint?: string }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(() => new Set(defaultSelected));
-  const shown = useMemo(() => students.filter((s) => `${s.name} ${s.detail ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())), [students, query]);
+  const matching = useMemo(() => students.filter((s) => `${s.name} ${s.detail ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())), [students, query]);
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -18,7 +21,8 @@ export function StudentPicker({ name = "studentIds", students, defaultSelected =
       else next.delete(id);
       return next;
     });
-  const allShown = shown.length > 0 && shown.every((s) => selected.has(s.id));
+  const shown = matching.slice(0, VISIBLE);
+  const allMatching = matching.length > 0 && matching.every((s) => selected.has(s.id));
 
   return (
     <fieldset className="grid gap-2">
@@ -42,15 +46,15 @@ export function StudentPicker({ name = "studentIds", students, defaultSelected =
           onClick={() =>
             setSelected((prev) => {
               const next = new Set(prev);
-              for (const s of shown) {
-                if (allShown) next.delete(s.id);
+              for (const s of matching) {
+                if (allMatching) next.delete(s.id);
                 else next.add(s.id);
               }
               return next;
             })
           }
         >
-          {allShown ? "Clear shown" : "Select all shown"}
+          {allMatching ? `Clear all ${matching.length}` : `Select all ${matching.length}`}
         </button>
       </div>
       <ul className="max-h-60 overflow-y-auto rounded-xl border border-border bg-card">
@@ -66,6 +70,7 @@ export function StudentPicker({ name = "studentIds", students, defaultSelected =
             </label>
           </li>
         ))}
+        {matching.length > shown.length && <li className="px-3 py-3 text-xs text-muted-foreground">Showing {shown.length} of {matching.length}. Search to find someone else.</li>}
       </ul>
       {/* Students hidden by the search stay selected and still post. */}
       {[...selected].filter((id) => !shown.some((s) => s.id === id)).map((id) => (

@@ -75,12 +75,15 @@ export async function updateStudent(actor: Actor, id: string, input: { name?: st
   await audit(actor, { action: "student.updated", entityType: "Student", entityId: id });
 }
 
+// High enough for every student of a large agency: a shorter list would hide people without saying so.
+export const OPTION_LIMIT = 10_000;
+
 export async function studentOptions(actor: Actor) {
   return db.student.findMany({
-    where: studentScope(actor),
+    where: { AND: [studentScope(actor), { erasedAt: null }] },
     select: { id: true, name: true, email: true },
     orderBy: { name: "asc" },
-    take: 500,
+    take: OPTION_LIMIT,
   });
 }
 

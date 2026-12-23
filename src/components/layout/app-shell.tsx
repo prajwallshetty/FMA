@@ -42,12 +42,12 @@ export async function AppShell({ actor, children }: { actor: Actor; children: Re
             <QuickActions area={area} permissions={permissions} icon={<Plus className="size-4" aria-hidden />} />
             <Link
               href={`/${area}/notifications`}
-              aria-label={`Notifications, ${unread} unread`}
+              aria-label={`Notifications, ${unread > 99 ? "99+" : unread} unread`}
               className={buttonVariants({ variant: "outline", size: "icon-lg", className: "relative rounded-full border-border bg-card" })}
             >
               <Bell className="size-[1.1rem]" aria-hidden />
               {unread > 0 && (
-                <span className="tabular absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-white ring-2 ring-card">
+                <span className="tabular absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white ring-2 ring-card">
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}

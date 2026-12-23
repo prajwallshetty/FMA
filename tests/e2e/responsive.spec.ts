@@ -77,7 +77,7 @@ const ADMIN = {
   "portfolio": ["properties", "properties?view=table", "properties/new", "rooms", "landlords", "landlords/new", "contracts", "documents"],
   "operations": ["rent", "payments", "cleaning", "cleaning/new", "maintenance", "maintenance/new", "reports", "notifications", "search?q=Berlin"],
   "messaging": ["messages", "messages/send", "messages/templates", "messages/upcoming", "managers"],
-  "settings": ["settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/whatsapp", "settings/integrations", "settings/audit"],
+  "settings": ["settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/whatsapp", "settings/integrations", "settings/verification", "settings/verification/SIG-01", "settings/audit"],
 };
 
 for (const [group, pages] of Object.entries(ADMIN)) {
@@ -104,6 +104,11 @@ test("every screen size: student sections and inspections", async ({ page }) => 
 test("every screen size: manager", async ({ page }) => {
   await signIn(page, "manager@example.com");
   await audit(page, ["dashboard", "students", "rent", "cleaning", "messages"].map((p) => `/manager/${p}`));
+});
+
+test("every screen size: manager lists", async ({ page }) => {
+  await signIn(page, "manager@example.com");
+  await audit(page, ["applications", "check-in-out", "allocations", "properties", "rooms", "landlords", "documents", "maintenance", "reports", "notifications"].map((p) => `/manager/${p}`));
 });
 
 test("every screen size: public pages and portals", async ({ page, browser }) => {

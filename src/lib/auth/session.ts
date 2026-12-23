@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/database/client";
+import { readClientIp } from "./client-ip";
 import { sha256 } from "./crypto";
 import { issueSession, resolveSession } from "./resolve";
 import { ROLE_HOME, type Actor } from "@/lib/permissions/actor";
@@ -12,7 +13,7 @@ export const SESSION_COOKIE = "sams_session";
 
 export async function clientIp() {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? "unknown";
+  return readClientIp((name) => h.get(name));
 }
 
 export async function requestMeta() {

@@ -528,6 +528,8 @@ model Student {
   notes             String?
   // Storage key of the profile photo, served through /api/photos/student/<id>.
   photoKey          String?
+  // Set when personal data was erased on request. Financial records stay.
+  erasedAt          DateTime?     @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -587,6 +589,8 @@ model Landlord {
   paymentNotes      String?
   notes             String?
   archivedAt        DateTime? @db.Timestamptz(3)
+  // Set when personal data was erased on request. Agreements stay.
+  erasedAt          DateTime? @db.Timestamptz(3)
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -1498,4 +1502,64 @@ model MessageLog {
   @@index([studentId, createdAt])
   @@index([providerMessageId])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------- System verification
+// Test evidence for Settings > System verification. Rows are only ever added by
+// an imported test report, a live deployment check or an admin's manual entry.
+
+enum VerificationStatus {
+  PASS
+  FAIL
+  BLOCKED
+  NOT_TESTED
+  IN_PROGRESS
+}
+
+enum VerificationMethod {
+  AUTOMATED
+  DEPLOYMENT_CHECK
+  MANUAL
+}
+
+model VerificationRun {
+  id          String             @id @default(cuid())
+  method      VerificationMethod
+  environment String
+  commit      String?
+  // True when the tested code had changes that were not committed.
+  dirty       Boolean            @default(false)
+  buildOk     Boolean?
+  startedAt   DateTime           @db.Timestamptz(3)
+  finishedAt  DateTime           @db.Timestamptz(3)
+  summary     Json               @default("{}")
+  recordedBy  String
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+
+  results VerificationResult[]
+
+  @@index([method, finishedAt])
+}
+
+model VerificationResult {
+  id          String             @id @default(cuid())
+  testId      String
+  runId       String?
+  status      VerificationStatus
+  method      VerificationMethod
+  environment String
+  commit      String?
+  actual      String
+  failure     String?
+  evidence    String?
+  evidenceKey String?
+  linkedBug   String?
+  recordedBy  String
+  executedAt  DateTime           @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+
+  run VerificationRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([testId, executedAt])
+  @@index([runId])
 }

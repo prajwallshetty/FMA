@@ -1,36 +1,92 @@
-name: Database backup
+name: Nightly backup and restore drill
 
-# A logical backup in addition to the managed provider's point-in-time recovery.
-# Needs PRODUCTION_DATABASE_URL, BACKUP_S3_URI and AWS credentials as repository secrets.
+# Copies the production database and every uploaded file to a separate bucket,
+# then restores that copy into a throwaway database and compares every table and
+# file. A backup that was not restored is not counted as a backup.
+#
+# Repository secrets: PRODUCTION_DATABASE_URL (the direct, not pooled, string),
+# PRODUCTION_FILES (s3://bucket), BACKUP_TARGET (s3://other-bucket/prefix),
+# AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, and optionally
+# VERIFICATION_URL and VERIFICATION_TOKEN to show the result in the app.
 on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency: nightly-backup
+
 jobs:
   backup:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: sams
+          POSTGRES_PASSWORD: sams
+          POSTGRES_DB: drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sams"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+      FILES_SOURCE: ${{ secrets.PRODUCTION_FILES }}
+      BACKUP_TARGET: ${{ secrets.BACKUP_TARGET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
     steps:
       - uses: actions/checkout@v5
-      - name: Skip until backup secrets are configured
+      - name: Skip until the backup secrets are set
         id: configured
         run: |
-          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_S3_URI" ]; then
-            echo "Backup secrets are not set; skipping."
+          if [ -z "$DATABASE_URL" ] || [ -z "$FILES_SOURCE" ] || [ -z "$BACKUP_TARGET" ]; then
+            echo "::warning::Backup secrets are not set. NO BACKUP WAS MADE."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-        env:
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-          BACKUP_S3_URI: ${{ secrets.BACKUP_S3_URI }}
       - if: steps.configured.outputs.ready == 'true'
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
       - if: steps.configured.outputs.ready == 'true'
-        run: ./scripts/backup.sh
+        name: Install tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "PG_BIN=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
+          npm ci
+      - if: steps.configured.outputs.ready == 'true'
+        name: Back up, restore and compare
+        run: |
+          mkdir -p .data/drill
+          start=$(date +%s%3N); ok=true
+          { npm run backup && npm run restore; } > .data/drill/log.txt 2>&1 || ok=false
+          now=$(date +%s%3N)
+          # File names in the log can identify people, so only the last lines go to the report and none to the public log.
+          jq -nc --argjson ok $ok --argjson at $now --argjson ms $((now - start)) --arg error "$(tail -c 1500 .data/drill/log.txt)" \
+            '{name: "production restore drill", ok: $ok, ms: $ms, at: $at} + (if $ok then {} else {error: $error} end)' > .data/drill/checks.jsonl
+          echo "Backup and restore: $ok"
         env:
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-          BACKUP_S3_URI: ${{ secrets.BACKUP_S3_URI }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
+          RESTORE_DATABASE_URL: postgresql://sams:sams@localhost:5432/drill
+      - if: steps.configured.outputs.ready == 'true'
+        name: Report to the site
+        run: |
+          npx tsx scripts/verify/collect.ts .data/drill .data/drill/report.json
+          if [ -n "$VERIFICATION_URL" ] && [ -n "$VERIFICATION_TOKEN" ]; then npx tsx scripts/verify/send.ts .data/drill/report.json; fi
+          # Fails the run, so GitHub emails the owner.
+          jq -e '.ok' .data/drill/checks.jsonl > /dev/null
+        env:
+          VERIFY_ENVIRONMENT: Production backup
+          VERIFICATION_URL: ${{ secrets.VERIFICATION_URL }}
+          VERIFICATION_TOKEN: ${{ secrets.VERIFICATION_TOKEN }}
