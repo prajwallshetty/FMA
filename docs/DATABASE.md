@@ -2,7 +2,15 @@
 
 PostgreSQL 18 with Prisma 7. The schema is `prisma/schema.prisma`; migrations are in `prisma/migrations`. The extension `btree_gist` is needed.
 
-Rules the database enforces itself: no two stays in one bed or for one student at the same time; one invoice per schedule and month; one cleaning turn per schedule and time; one message per occasion; unique numbers for invoices, receipts, agreements and contracts.
+Rules the database enforces itself: no two stays in one bed or for one student at the same time; one invoice per schedule and month; one cleaning turn per schedule and time; one message per occasion; one automation run per rule and event; unique numbers for invoices, receipts, agreements and contracts.
+
+## Automations
+
+An event is written in the same transaction as the change it reports (`AutomationEvent`). If the change is undone, so is the event. A worker then creates one `AutomationRun` for each rule that matches. Workers claim rows with `FOR UPDATE SKIP LOCKED` or a conditional update, so two of them never do the same work, and a run whose server died is picked up again.
+
+## Retention
+
+Four periods in Settings, all off at first. The daily job `apply-retention` erases at most 50 people a night, and skips anyone with a stay, unpaid rent, a held deposit or an open agreement.
 
 ## Migrations added by this work
 
@@ -14,6 +22,7 @@ Rules the database enforces itself: no two stays in one bed or for one student a
 | `20261223160000_refunds_deposits` | Adds the refunded amount and the deposit status Not collected | Sets the amount on payments already refunded in full |
 | `20261223170000_student_notes_photo` | Adds staff notes and the student photo | Untouched |
 | `20261223180000_verification_and_privacy` | Adds verification runs and results, and the erasure date | Untouched |
+| `20261223190000_automations_and_inspections` | Adds `AutomationEvent`, `AutomationRule`, `AutomationRun` and `RoomInspection`, and lets inspection photos belong to a room inspection | Untouched |
 
 No table is dropped and no record is deleted.
 

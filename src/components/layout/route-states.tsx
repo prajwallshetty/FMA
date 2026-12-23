@@ -4,7 +4,7 @@ import { RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function RouteError({ reset }: { reset: () => void }) {
+export function RouteError({ retry }: { retry: () => void }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
       <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-danger-soft text-destructive" aria-hidden>
@@ -12,7 +12,7 @@ export function RouteError({ reset }: { reset: () => void }) {
       </span>
       <h1 className="font-heading text-xl font-extrabold tracking-tight text-primary">Something went wrong</h1>
       <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">This page could not be loaded. Your data has not been changed.</p>
-      <Button className="mt-5" size="lg" onClick={reset}>
+      <Button className="mt-5" size="lg" onClick={() => retry()}>
         <RotateCcw className="size-4" aria-hidden />
         Try again
       </Button>

@@ -2,6 +2,7 @@
 
 import { RouteError } from "@/components/layout/route-states";
 
-export default function Error({ reset }: { reset: () => void }) {
-  return <RouteError reset={reset} />;
+// retry asks the server again. reset would only draw the same failure once more.
+export default function Error({ retry }: { retry: () => void }) {
+  return <RouteError retry={retry} />;
 }

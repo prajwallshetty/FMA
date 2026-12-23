@@ -15,8 +15,14 @@ The app is one Next.js 16 application with PostgreSQL. This work continued the c
 | **Documents and signing** | Templates, PDFs, signing by student and landlord with emailed codes | Rebuilt. See [ESIGNATURE.md](ESIGNATURE.md) |
 | **Check-in and check-out** | Inventory, condition, photos, student's confirmation, damage, deposit settlement, PDF forms | Inventory compared item by item, correct deposit handling, search |
 | **Messages** | WhatsApp and email reminders, templates, consent, history, retry, delivery status | New. See [MESSAGING.md](MESSAGING.md) |
+| **Automations** | "When this happens, wait, check, then tell someone or call a webhook". Preview, history with reasons, retry | New. Ships with six standard rules, three switched on |
+| **Inspections** | Planned visits with notice to residents, checklist, photos, repair from a finding | New |
+| **Operations centre** | One page per property with everything open | New |
+| **Student to-do and calendar** | What to do next, across rent, cleaning, signing and visits | New |
+| **Search** | People, places, agreements, invoices, payments, repairs | Extended |
+| **Reports** | Vacancies, retention, property financials, cleaning and maintenance by property, next to the earlier ones | Five new |
 | **System verification** | Every test case with its recorded result, for admins | New |
-| **Data protection** | Export and erase a person's data | New |
+| **Data protection** | Export and erase a person's data, retention periods, privacy notice and imprint | New |
 
 ## Choices worth knowing
 

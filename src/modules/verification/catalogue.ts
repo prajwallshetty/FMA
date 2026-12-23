@@ -242,6 +242,7 @@ export const CASES: Case[] = [
   c("DEP", "Live version is the tested version", "What runs is what was tested.", ["Compare the running commit with the last full test run"], "They are the same.", { critical: true, pre: "Deployed.", check: "version" }),
   c("DEP", "Monitoring", "Problems are noticed without anyone looking.", ["Ask the health address as a stranger and as a monitor", "Leave an email unsent", "Let a daily job fail, and let the jobs stop"], "Strangers learn only that it is up. The monitor gets the reason, and admins are told once.", { tests: ["platform.test::tells a stranger only that the system is up, and a monitor what is broken", "platform.test::tells the admins once when a daily job fails, and when the jobs stop running"] }),
   c("DEP", "Files and links open behind a proxy", "Hosting puts the site behind another address.", ["Open a file and an email link through an outside address"], "The browser stays on the public address.", { critical: true, tests: ["security.spec::redirects never name the server's internal address"] }),
+  c("DEP", "Failure and recovery", "A failing page says so and recovers.", ["Break a table while people use the system", "Repair it", "Press Try again"], "A plain message without technical details, then the page loads.", { tests: ["workflows.spec::a page that fails says so, and Try again recovers once the problem is gone"] }),
 ];
 
 export const caseById = (id: string) => CASES.find((item) => item.id === id);

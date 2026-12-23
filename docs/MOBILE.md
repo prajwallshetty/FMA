@@ -8,4 +8,6 @@ Other tests do the work on a phone-sized screen: a student finishes a cleaning t
 
 The result of the last run is in [TEST_RESULTS.md](TEST_RESULTS.md), cases MOB-01 to MOB-05.
 
-**Not covered:** real phones and Safari. Touch, the camera, the on-screen keyboard and iOS Safari need a person with an iPhone and an Android phone. That is case MOB-05, and it stays "Not tested" until someone records it.
+GitHub also runs the main journeys over https in the engines of Firefox and Safari (WebKit), job "browsers" in `.github/workflows/ci.yml`.
+
+**Not covered:** real phones. Touch, the camera, the on-screen keyboard and iOS Safari need a person with an iPhone and an Android phone. That is case MOB-05, and it stays "Not tested" until someone records it.

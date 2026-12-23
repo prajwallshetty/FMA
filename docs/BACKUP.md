@@ -1,6 +1,6 @@
 # Backup and recovery
 
-**Not running in production yet.** It needs the secrets below. The scripts were tested locally, including a full restore.
+**Not running in production yet.** It needs the secrets below. The nightly workflow on `main` shows a green tick today although it backs up nothing: every step is skipped without the secrets. The scripts were tested locally, including a full restore.
 
 ## What runs
 

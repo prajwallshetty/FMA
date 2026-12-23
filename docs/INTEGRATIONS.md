@@ -58,5 +58,5 @@ Meta's WhatsApp Business Platform or Twilio. Variables are in [.env.example](../
 ## Zapier, Make
 
 - Variables: `AUTOMATION_WEBHOOK_URL`, `AUTOMATION_WEBHOOK_SECRET`.
-- Events: `application.submitted`, `contract.signed`, `payment.received`, `cleaning.completed`, `maintenance.resolved`.
-- The body is `{ type, occurredAt, data }`, signed as HMAC-SHA256 hex in `X-Signature`. Delivery failures are logged and never block the business action.
+- Every event of the automation engine is sent. The list is under Settings → Automations.
+- The body is `{ id, type, occurredAt, data }`, signed as HMAC-SHA256 hex in `X-Signature`. A failed delivery is repeated later with the same `id` and never blocks the business action.

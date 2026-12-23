@@ -70,13 +70,15 @@ See [BACKUP.md](BACKUP.md). Set it up before the first real record goes in.
 
 ## Monitoring
 
-- `/api/health` checks database connectivity. Point an uptime monitor at it.
+- Point an uptime monitor at `/api/health`, and let it send `Authorization: Bearer <CRON_SECRET>`. It then also reports jobs, emails, automations and webhooks that have a problem, with status `503`.
+- Admins get a message in the app and by email when a daily job fails. The hourly job tells them when the daily ones have stopped.
 - Logs are structured JSON with secrets redacted. `src/instrumentation.ts` logs unhandled errors. Add a Vercel log drain to your alerting tool. No error-tracking service is connected, to avoid choosing a vendor for you.
 - Alert on: `"level":"error"`, `Overpayment needs manual refund`, failed `JobRun` rows, `FAILED` webhook events, and a failed "Nightly backup and restore drill" workflow.
 
 ## Operating limits
 
 - Uploads are capped at 4 MB by Vercel's request size limit.
+- One process answers about 25 pages a second on a 2.3 GHz core. Behind your own server, run one process for each core; nothing is kept in memory between requests.
 - Each server instance opens up to 10 database connections. Serverless scale-out needs a pooler.
 - Sign-in limits use the visitor's address. Vercel provides it. Anywhere else, run the app behind a proxy that adds to `X-Forwarded-For`, and set `TRUSTED_PROXY_COUNT` if there is more than one.
 - The per-account limit also means someone can lock an account out for 15 minutes by guessing wrongly on purpose.
@@ -88,5 +90,5 @@ These are not engineering tasks and block real use:
 
 - Legal review of the rental agreement template. It is placeholder text.
 - Everything listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
-- GDPR: privacy notice, data-processing agreements and retention periods. See [SECURITY.md](SECURITY.md#gdpr).
+- GDPR: fill in the privacy notice, the imprint and the retention periods in Settings, and sign the data-processing agreements. See [SECURITY.md](SECURITY.md#gdpr).
 - An independent penetration test. The security review here was performed by the same author as the code.

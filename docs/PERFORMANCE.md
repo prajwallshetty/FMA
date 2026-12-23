@@ -37,6 +37,9 @@ The dashboard passes with little to spare: single runs have been between 75 and 
 | `/check-in-out` | 65 ms | 30 ms |
 | `/notifications` | 33 ms | 15 ms |
 | `/reports` | 98 ms | 27 ms |
+| `/operations` | 72 ms |  |
+| `/inspections` | 36 ms |  |
+| `/search?q=resident` | 55 ms |  |
 | `/settings/audit` | 42 ms |  |
 | `/reports?report=revenue` | 175 ms |  |
 | `/reports?report=outstanding` | 187 ms |  |
@@ -44,6 +47,11 @@ The dashboard passes with little to spare: single runs have been between 75 and 
 | `/reports?report=occupancy` | 91 ms |  |
 | `/reports?report=property-performance` | 273 ms |  |
 | `/reports?report=landlord-summary` | 227 ms |  |
+| `/reports?report=property-financials` | 220 ms |  |
+| `/reports?report=retention` | 37 ms |  |
+| `/reports?report=upcoming-vacancies` | 75 ms |  |
+| `/reports?report=cleaning-properties` | 47 ms |  |
+| `/reports?report=maintenance-frequency` | 93 ms |  |
 | `/api/students/export` | 244 ms |  |
 
 These come from one 4-core test machine with the database next to the app. A hosted app adds the distance between them, so keep both in the same region, and repeat the measurement on staging.
@@ -57,6 +65,27 @@ These come from one 4-core test machine with the database next to the app. A hos
 - The chart library loads only when a chart comes into view.
 - Lists are paged, and the filters and sort orders in use have indexes.
 
+## Many people at once
+
+60 people, two thirds of them students, each on their own page. One server process.
+
+| | Pages a second | Half within | 95% within | Errors |
+| --- | --- | --- | --- | --- |
+| Reading: a page every 5 seconds each | 11.8 | 95 ms | 519 ms | 0 |
+| Clicking without a pause: every second | 25.7 | 1,383 ms | 2,037 ms | 0 |
+
+The second line is the limit of one process: about 25 pages a second, which is 125 people who open a page every five seconds. The time goes into drawing pages, with no single slow part, so more people need more processes. The test fails on any error, or if 95% while reading takes longer than 1.5 seconds.
+
+## Machine
+
+4 × Intel Xeon at 2.30 GHz, 16 GB memory, Linux, Node 22, PostgreSQL 16, one `next start` process. The database, the test and the browser ran on the same machine, which makes the app look slower. There was no network between them, which makes it look faster.
+
+GitHub repeats the whole test on every change, on its own machines with PostgreSQL 18.
+
+## Images and downloads
+
+Photos are stored at 2,000 px at most. A photo of more than 5 MB is brought below the 4 MB limit before it is sent.
+
 ## Not tested
 
-Many people using it at the same time (load testing). Do that on staging, with the plan and region you will really use.
+Staging or production, and more than one server process. Repeat the test there with the plan and region you will really use.

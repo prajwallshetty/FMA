@@ -27,11 +27,17 @@ Audience: engineers maintaining and operating this platform.
 - `cleaning/`: Student-assigned cleaning via recurring `CleaningSchedule` and `CleaningTask` (`SCHEDULED -> ASSIGNED -> COMPLETED -> VERIFIED / MISSED`), inspection photo uploads, and missed cleaning reasons.
 - `maintenance/`: Maintenance workflow (`REPORTED -> REVIEWED -> IN_PROGRESS -> RESOLVED -> CLOSED`), student portal submission with photos, responsibility assignment, resolution photos, and private/public timeline notes.
 - `checkin/`: Move-in `CheckIn` (inventory, room condition, deposit/agreement checks, student portal acknowledgement) and move-out `CheckOut` (inspection, damage deduction, cleaning verification, deposit settlement, and automatic `RoomStatus` reset).
+- `automation/`: events written with the change they report, rules, and a worker that runs them once each (`engine.ts`). See [DATABASE.md](DATABASE.md).
+- `inspections/`, `operations/`: planned room inspections, and read-only figures per property.
+- `portal/todo.ts`: the student's open items and calendar, worked out from the records and stored nowhere.
+- `privacy/`: export, erasure and retention. `monitoring/`: details for `/api/health`.
 - `reports/` & `jobs/`: Clickable Admin dashboard KPIs, Today's Activities queue, CSV/PDF reports (formula-injection protected), and idempotent daily background jobs (`JobRun`).
 
 ## 3. Security Controls
 
 - Dynamic CSP headers with per-request nonces, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
 - All tokens (`Session`, `Invitation`, `AuthToken`, `AccessToken`, `PortalVerification`) stored only as SHA-256 hashes.
+- Every uploaded image is rebuilt with `sharp` (`src/lib/uploads.ts`): upright, at most 2,000 px, without metadata. The browser shrinks it first (`src/lib/shrink-photo.ts`).
+- Redirects never name a host (`redirectTo` in `src/lib/route.ts`), because behind a proxy the server does not know its public address.
 - Magic-byte file validation (`sniffFile`) + HMAC-signed short-lived local/S3 download & photo URLs.
 - Strict cross-portal & cross-manager row-level scoping; students and landlords cannot access any other record or admin routes.

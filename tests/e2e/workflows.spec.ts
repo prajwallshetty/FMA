@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { Client } from "pg";
+import { E2E_DATABASE } from "./constants";
 import { lastOtpCode, lastToken, PASSWORD, PNG, signIn, signOut, toast, trackProblems } from "./helpers";
 
 const iso = (months: number) => {
@@ -456,4 +458,35 @@ test("legal texts appear for the public once an admin has filled them in", async
   await page.getByLabel("Imprint").fill("");
   await page.getByRole("button", { name: "Save texts" }).click();
   await expect.poll(async () => (await page.request.get("/privacy")).status()).toBe(404);
+});
+
+test("a page that fails says so, and Try again recovers once the problem is gone", async ({ page, browser, baseURL }) => {
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin/students");
+  await page.getByRole("link", { name: "Sofia Rossi" }).first().click();
+  await page.waitForURL(/\/students\/c/);
+  await page.getByRole("button", { name: /enerate link/ }).first().click();
+  const link = new URL(await page.getByLabel("Generated secure link").inputValue()).pathname;
+  const portal = await (await browser.newContext({ baseURL })).newPage();
+
+  const database = new Client({ connectionString: E2E_DATABASE });
+  await database.connect();
+  await database.query('alter table "Invoice" rename to "InvoiceBroken"');
+  try {
+    for (const [who, path] of [[page, "/admin/rent"], [portal, link]] as const) {
+      await who.goto(path);
+      await expect(who.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+      // Nothing about the database reaches the visitor.
+      await expect(who.locator("body")).not.toContainText(/Invoice|prisma|relation/i);
+    }
+  } finally {
+    await database.query('alter table "InvoiceBroken" rename to "Invoice"');
+    await database.end();
+  }
+  for (const [who, heading] of [[page, "Rent"], [portal, "Sofia Rossi"]] as const) {
+    await who.getByRole("button", { name: "Try again" }).click();
+    await expect(who.getByRole("heading", { name: "Something went wrong" })).toHaveCount(0);
+    await expect(who.getByRole("heading", { level: 1 })).toContainText(new RegExp(heading.split(" ")[0]));
+  }
+  await portal.context().close();
 });

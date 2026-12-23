@@ -2,22 +2,22 @@
 
 Start with [GATES.md](GATES.md): it says what is ready, what is not, and why.
 
-| # | Document | What it holds |
+| # | Deliverable | Document |
 | --- | --- | --- |
-| 1 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | What each module does and what was changed |
-| 2 | [CHANGED_FILES.md](CHANGED_FILES.md) | Every changed file |
-| 3 | [DATABASE.md](DATABASE.md) | Tables, migrations and rollback |
-| 4 | [API.md](API.md) | Every address the app answers on |
-| 5 | [ACCESS.md](ACCESS.md) | Sign-in, roles, permissions, private links |
-| 6 | [ESIGNATURE.md](ESIGNATURE.md) | How signing works and what evidence is kept |
-| 7 | [TEST_RESULTS.md](TEST_RESULTS.md) | The last full automated run |
-| 8 | [MANUAL_VERIFICATION.md](MANUAL_VERIFICATION.md) | What people still have to check, and how |
-| 9 | [MOBILE.md](MOBILE.md) | Screen sizes tested |
-| 10 | [SECURITY.md](SECURITY.md) | Protections, tests and open points, including GDPR |
-| 11 | [PERFORMANCE.md](PERFORMANCE.md) | Page times and Lighthouse scores |
-| 12 | [BACKUP.md](BACKUP.md) | Backup, restore and the evidence |
-| 13 | [DEPLOYMENT.md](DEPLOYMENT.md) | Staging, production, releases, monitoring |
-| 14 | [CONFIGURATION.md](CONFIGURATION.md) | Every environment variable |
-| 15 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Known limits and what is waiting on you |
+| 1 | Initial audit report | [BACKLOG.md](BACKLOG.md) for this round, [AUDIT.md](AUDIT.md) for the original code |
+| 2 | Prioritised backlog | [BACKLOG.md](BACKLOG.md#backlog) |
+| 3 | Completed features | [IMPLEMENTATION.md](IMPLEMENTATION.md) |
+| 4 | New features | [BACKLOG.md](BACKLOG.md#a-finished), marked "New" |
+| 5 | Database changes | [DATABASE.md](DATABASE.md) |
+| 6 | API documentation | [API.md](API.md) |
+| 7 | UI and UX improvements | [UI_UX.md](UI_UX.md), [MOBILE.md](MOBILE.md) |
+| 8 | Performance report | [PERFORMANCE.md](PERFORMANCE.md) |
+| 9 | Security report, with GDPR | [SECURITY.md](SECURITY.md) |
+| 10 | Test report | [TEST_RESULTS.md](TEST_RESULTS.md), and [MANUAL_VERIFICATION.md](MANUAL_VERIFICATION.md) for what people must check |
+| 11 | Integration status | [INTEGRATIONS.md](INTEGRATIONS.md), [MESSAGING.md](MESSAGING.md) |
+| 12 | Deployment report | [DEPLOYMENT.md](DEPLOYMENT.md), [CONFIGURATION.md](CONFIGURATION.md) |
+| 13 | Backup and recovery evidence | [BACKUP.md](BACKUP.md) |
+| 14 | Known issues | [KNOWN_ISSUES.md](KNOWN_ISSUES.md#known-limits) |
+| 15 | Remaining outside dependencies | [KNOWN_ISSUES.md](KNOWN_ISSUES.md#waiting-on-you) |
 
-Also: [AUDIT.md](AUDIT.md) (what was found at the start), [ARCHITECTURE.md](ARCHITECTURE.md), [INTEGRATIONS.md](INTEGRATIONS.md), [MESSAGING.md](MESSAGING.md).
+Also: [ACCESS.md](ACCESS.md) (roles and links), [ESIGNATURE.md](ESIGNATURE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [CHANGED_FILES.md](CHANGED_FILES.md).
