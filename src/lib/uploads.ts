@@ -11,14 +11,14 @@ export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const DOCUMENT_TYPES = ["application/pdf", ...IMAGE_TYPES];
 
-export async function storeUpload(file: FormDataEntryValue | null, prefix: string, allowed: string[], userId: string) {
-  if (!(file instanceof File) || file.size === 0) throw new DomainError("Choose a file to upload.", { file: "Choose a file to upload." });
-  if (file.size > MAX_UPLOAD_BYTES) throw new DomainError("That file is larger than 4 MB.", { file: "Files must be 4 MB or smaller." });
+export async function storeUpload(file: FormDataEntryValue | null, prefix: string, allowed: string[], userId: string, field = "file") {
+  if (!(file instanceof File) || file.size === 0) throw new DomainError("Choose a file to upload.", { [field]: "Choose a file to upload." });
+  if (file.size > MAX_UPLOAD_BYTES) throw new DomainError("That file is larger than 4 MB.", { [field]: "Files must be 4 MB or smaller." });
   await enforceRateLimit(`upload:${userId}`, 60, 3600);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const detected = sniffFile(bytes);
   if (!detected || !allowed.includes(detected.type)) {
-    throw new DomainError("That file type is not allowed.", { file: `Allowed: ${allowed.map((t) => t.split("/")[1]).join(", ")}.` });
+    throw new DomainError("That file type is not allowed.", { [field]: `Allowed: ${allowed.map((t) => t.split("/")[1]).join(", ")}.` });
   }
   const storageKey = `${prefix}/${randomUUID()}.${detected.ext}`;
   await getStorage().put(storageKey, bytes, detected.type);

@@ -3,12 +3,15 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
+import { formatDate, titleCase } from "@/lib/format";
 import { emitEvent } from "@/lib/integrations/automation";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { applicationScope, propertyScope, studentScope } from "@/lib/permissions/scope";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { DOCUMENT_TYPES, storeUpload } from "@/lib/uploads";
+import { assertPropertyAccess } from "@/modules/properties/service";
+import { checkedPhone } from "@/modules/students/service";
 import { notify, notifyManagers } from "@/modules/notifications/service";
 import { ApplicationStatus, RoomType } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
@@ -44,6 +47,7 @@ export type PublicApplicationInput = {
   moveOutDate?: Date;
   expectedDuration?: string;
   message?: string;
+  whatsappOptIn?: boolean;
 };
 
 const OPEN: ApplicationStatus[] = ["SUBMITTED", "UNDER_REVIEW", "ADDITIONAL_INFO_REQUIRED"];
@@ -93,6 +97,7 @@ export async function createApplicationForStudent(actor: Actor, input: Applicati
   const student = await db.student.findFirst({ where: { AND: [{ id: input.studentId }, studentScope(actor)] } });
   if (!student) throw new DomainError("Choose a student.", { studentId: "Choose a student." });
   if (!input.propertyId) throw new DomainError("Choose a property.", { propertyId: "Choose a property." });
+  await assertPropertyAccess(actor, input.propertyId);
   if (input.moveInDate && input.moveOutDate && input.moveOutDate <= input.moveInDate) {
     throw new DomainError("Move-out must be after move-in.", { moveOutDate: "Must be after move-in." });
   }
@@ -174,15 +179,17 @@ export async function submitPublicApplication(input: PublicApplicationInput, fil
     if (!exists) throw new DomainError("Selected property is no longer available.", { propertyId: "Choose a valid property." });
   }
 
+  const phone = await checkedPhone(input.phone);
+  if (input.whatsappOptIn && !phone) throw new DomainError("Add your phone number to receive WhatsApp messages.", { phone: "Needed for WhatsApp." });
   const email = input.email.trim().toLowerCase();
   const uploaded = hasFile ? await storeUpload(file, `applications/${email.replace(/[^a-z0-9]/g, "_")}`, DOCUMENT_TYPES, `public:${ipAddress}`) : null;
 
   const { student, application } = await db.$transaction(async (tx) => {
     // Rule 9: never duplicate student records for the same email.
-    let student = await tx.student.findUnique({ where: { email } });
-    const profilePatch = {
+    const known = await tx.student.findUnique({ where: { email } });
+    const details = {
       name: input.name,
-      ...(input.phone ? { phone: input.phone } : {}),
+      ...(phone ? { phone } : {}),
       ...(input.dateOfBirth ? { dateOfBirth: input.dateOfBirth } : {}),
       ...(input.nationality ? { nationality: input.nationality } : {}),
       ...(input.institution ? { institution: input.institution } : {}),
@@ -192,15 +199,20 @@ export async function submitPublicApplication(input: PublicApplicationInput, fil
       ...(input.emergencyName ? { emergencyName: input.emergencyName } : {}),
       ...(input.emergencyPhone ? { emergencyPhone: input.emergencyPhone } : {}),
     };
-    if (student) {
-      student = await tx.student.update({
-        where: { id: student.id },
-        data: { ...profilePatch, ...(student.status === "REGISTERED" ? { status: "APPLICANT" } : {}) },
-      });
-    } else {
-      student = await tx.student.create({
-        data: { email, status: "APPLICANT", ...profilePatch },
-      });
+    // Nobody has proved yet that they own this email address, so an existing
+    // record stays as it is. Staff see what was entered and can update it.
+    const student =
+      known ??
+      (await tx.student.create({
+        data: { email, status: "APPLICANT", ...details, ...(input.whatsappOptIn ? { whatsappOptIn: true, whatsappOptInAt: new Date() } : {}) },
+      }));
+    if (known) {
+      if (known.status === "REGISTERED") await tx.student.update({ where: { id: known.id }, data: { status: "APPLICANT" } });
+      const different = (Object.keys(details) as (keyof typeof details)[]).filter((key) => String(details[key] ?? "") !== String(known[key] ?? ""));
+      if (different.length > 0) {
+        const shown = different.map((key) => `${titleCase(key.replace(/([A-Z])/g, " $1"))}: ${details[key] instanceof Date ? formatDate(details[key] as Date) : details[key]}`);
+        await tx.studentNote.create({ data: { studentId: known.id, body: `The online application gave different details. Check them with the student before changing the record.\n${shown.join("\n")}` } });
+      }
     }
 
     const openDup = await tx.studentApplication.findFirst({

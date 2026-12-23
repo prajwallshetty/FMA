@@ -18,7 +18,7 @@ import { submitPublicApplication } from "@/modules/applications/service";
 import { acknowledgeCheckIn, createCheckIn, createCheckOut } from "@/modules/checkin/service";
 import { createCustomContract, portalSignContract, sendContract } from "@/modules/contracts/service";
 import { createDocumentTemplate } from "@/modules/documents/service";
-import { approvedApplication, makeWorld, resetDatabase, term } from "../helpers";
+import { approvedApplication, makeWorld, resetDatabase, signAs, term } from "../helpers";
 
 type World = Awaited<ReturnType<typeof makeWorld>>;
 const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
@@ -180,7 +180,10 @@ describe("FMA V2 unique links, OTP verification, public /apply & check-in/out", 
       endDate,
       depositAmount: 75000,
     });
-    await db.roomAllocation.update({ where: { id: allocation.id }, data: { status: "ACTIVE" } });
+    const contract = await db.contract.findFirstOrThrow({ where: { agreement: { allocationId: allocation.id } } });
+    await sendContract(w.managerA, contract.id);
+    await signAs(w.managerA, "STUDENT", w.studentA, contract.id);
+    await signAs(w.managerA, "LANDLORD", { ...w.landlordA, name: w.landlordA.contactName }, contract.id);
     const agreement = await db.rentalAgreement.findUniqueOrThrow({ where: { allocationId: allocation.id } });
     await db.deposit.updateMany({ where: { rentalAgreementId: agreement.id }, data: { amountPaid: 75000, status: "HELD" } });
 

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, toast } from "./helpers";
 
 // Every page at every supported width, plus an accessibility scan on a phone and
 // a desktop. Findings are collected first so one run lists all of them.
@@ -44,7 +44,18 @@ async function audit(page: Page, paths: string[]) {
       }
     }
   }
-  expect(findings, findings.join("\n")).toEqual([]);
+  report(findings);
+}
+
+/** One line per distinct cause with where it occurs, so a long list never hides one. */
+function report(findings: string[]) {
+  const causes = new Map<string, string[]>();
+  for (const finding of findings) {
+    const [, where, what] = finding.match(/^(.*?): ([^]*)$/)!;
+    const cause = what.startsWith("axe") ? what.replace(/ ×\d+/, "").replace(/: [^]*?(?=Element|$)/, " ").replace(/\(foreground color: (\S+), background color: (\S+),[^]*/, "$1 on $2") : what;
+    causes.set(cause, [...(causes.get(cause) ?? []), where]);
+  }
+  expect(findings.length, [...causes].map(([cause, at]) => `FINDING ${cause} | ${at.length}x: ${at.slice(0, 4).join(", ")}`).join("\n")).toBe(0);
 }
 
 /** The first record of each list, so detail pages are covered with real content. */
@@ -65,7 +76,8 @@ const ADMIN = {
   "residents": ["dashboard", "students", "students/new", "applications", "check-in-out", "allocations", "allocations/new"],
   "portfolio": ["properties", "properties?view=table", "properties/new", "rooms", "landlords", "landlords/new", "contracts", "documents"],
   "operations": ["rent", "payments", "cleaning", "cleaning/new", "maintenance", "maintenance/new", "reports", "notifications", "search?q=Berlin"],
-  "messaging and settings": ["messages", "messages/send", "messages/templates", "messages/upcoming", "managers", "settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/whatsapp", "settings/integrations", "settings/audit"],
+  "messaging": ["messages", "messages/send", "messages/templates", "messages/upcoming", "managers"],
+  "settings": ["settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/whatsapp", "settings/integrations", "settings/audit"],
 };
 
 for (const [group, pages] of Object.entries(ADMIN)) {
@@ -80,6 +92,15 @@ test("every screen size: record pages", async ({ page }) => {
   await audit(page, await details(page, ["students", "applications", "properties", "landlords", "contracts", "cleaning", "maintenance"].map((p) => `/admin/${p}`)));
 });
 
+test("every screen size: student sections and inspections", async ({ page }) => {
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin/students");
+  const student = (await page.getByRole("link", { name: "Sofia Rossi" }).first().getAttribute("href"))!;
+  await page.goto("/admin/check-in-out?tab=checkout");
+  const checkOut = (await page.getByRole("link", { name: /^Check out/ }).first().getAttribute("href"))!;
+  await audit(page, [...["accommodation", "financials", "documents", "cleaning", "maintenance", "communication", "activity", "edit"].map((s) => `${student}/${s}`), checkOut, "/admin/check-in-out?tab=history"]);
+});
+
 test("every screen size: manager", async ({ page }) => {
   await signIn(page, "manager@example.com");
   await audit(page, ["dashboard", "students", "rent", "cleaning", "messages"].map((p) => `/manager/${p}`));
@@ -87,6 +108,17 @@ test("every screen size: manager", async ({ page }) => {
 
 test("every screen size: public pages and portals", async ({ page, browser }) => {
   await signIn(page, "admin@example.com");
+  // One agreement waiting for each, so the signing forms are covered.
+  for (const [type, label, name] of [["OTHER", /^Student/, "Sofia Rossi"], ["LANDLORD_AGREEMENT", /^Landlord/, "Brandt Immobilien GmbH"]] as const) {
+    await page.goto("/admin/documents");
+    await page.getByLabel(/^Agreement \/ Document Type/).selectOption(type);
+    await page.getByLabel(/^Title/).fill(`House rules for ${name}`);
+    await page.getByLabel(label).selectOption({ label: name });
+    await page.getByRole("button", { name: "Generate Agreement PDF" }).click();
+    await page.waitForURL(/\/contracts\/c/);
+    await page.getByRole("button", { name: "Send for signature" }).click();
+    await toast(page, "Sent for signature.");
+  }
   const portals: string[] = [];
   for (const [list, name] of [["students", "Sofia Rossi"], ["landlords", "Helga Brandt"]]) {
     await page.goto(`/admin/${list}`);
@@ -112,5 +144,5 @@ test("every screen size: public pages and portals", async ({ page, browser }) =>
       if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/portal_${portal.split("/")[1]}_${label.replace(/\W+/g, "_")}-360.png`, fullPage: true });
     }
   }
-  expect(findings, findings.join("\n")).toEqual([]);
+  report(findings);
 });

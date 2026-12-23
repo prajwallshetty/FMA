@@ -41,6 +41,8 @@ export const SETTING_DEFAULTS = {
   rentDueDay: 1,
   invoiceLeadDays: 7,
   contractExpiryDays: 14,
+  // Tenancy agreements start only once the property's landlord has signed too.
+  landlordCountersigns: true as boolean,
   invitationExpiryDays: 7,
   accessLinkExpiryDays: 90,
   reminderDays: [1, 7, 14] as number[],

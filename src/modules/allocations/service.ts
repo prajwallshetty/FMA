@@ -198,17 +198,20 @@ export async function endAllocation(actor: Actor, id: string, endDate: Date) {
   await audit(actor, { action: "allocation.ended", entityType: "RoomAllocation", entityId: id });
 }
 
+const stayInclude = {
+  bed: { include: { room: { include: { property: true } } } },
+  agreement: { include: { deposit: true } },
+  checkIn: { include: { photos: true } },
+  checkOut: { include: { photos: true } },
+} satisfies Prisma.RoomAllocationInclude;
+
 export async function currentAllocation(studentId: string) {
-  return db.roomAllocation.findFirst({
-    where: { studentId, status: { in: ["RESERVED", "ACTIVE"] } },
-    include: {
-      bed: { include: { room: { include: { property: true } } } },
-      agreement: { include: { deposit: true } },
-      checkIn: { include: { photos: true } },
-      checkOut: { include: { photos: true } },
-    },
-    orderBy: { startDate: "desc" },
-  });
+  return db.roomAllocation.findFirst({ where: { studentId, status: { in: ["RESERVED", "ACTIVE"] } }, include: stayInclude, orderBy: { startDate: "desc" } });
+}
+
+/** What the student portal shows: the current stay, or the last one so the check-out and deposit settlement stay readable. */
+export async function portalStay(studentId: string) {
+  return (await currentAllocation(studentId)) ?? db.roomAllocation.findFirst({ where: { studentId, status: "ENDED" }, include: stayInclude, orderBy: { endDate: "desc" } });
 }
 
 export const isAllocationManager = (actor: Actor) => actor.role === RoleName.ADMIN || actor.role === RoleName.MANAGER;

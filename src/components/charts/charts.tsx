@@ -112,7 +112,7 @@ export function DonutChart({ slices, centerValue, centerLabel }: { slices: { key
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const data = slices.map((s, i) => ({ ...s, color: s.color ?? palette[i % palette.length] }));
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+    <div className="@container"><div className="flex flex-col items-center gap-4 @sm:flex-row @sm:gap-6">
       <div className="relative h-40 w-40 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -138,6 +138,6 @@ export function DonutChart({ slices, centerValue, centerLabel }: { slices: { key
           </li>
         ))}
       </ul>
-    </div>
+    </div></div>
   );
 }

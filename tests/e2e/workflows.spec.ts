@@ -13,6 +13,7 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
   const studentEmail = `journey-${Date.now()}@example.com`;
   const studentName = `E2E Journey ${Date.now()}`;
   let portalPath = "";
+  let contractUrl = "";
 
   await test.step("student submits public application without account creation", async () => {
     await page.goto("/apply");
@@ -30,8 +31,8 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
     await page.getByLabel("Preferred location").fill("Berlin");
     await page.getByLabel("Move-in date").fill(iso(0));
     await page.getByLabel("Expected duration").fill("12 months");
-    await page.getByRole("button", { name: "Submit Application" }).click();
-    await expect(page.getByRole("heading", { name: "Application Submitted" })).toBeVisible();
+    await page.getByRole("button", { name: "Send application" }).click();
+    await expect(page.getByRole("heading", { name: "Application received" })).toBeVisible();
   });
 
   await test.step("manager approves, allocates bed, sends agreement, and issues student portal link", async () => {
@@ -48,12 +49,14 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
     await page.getByLabel("End date").fill(iso(6));
     await page.getByRole("button", { name: "Find available beds" }).click();
     await page.getByLabel(/^Bed/).selectOption({ index: 1 });
+    await page.getByLabel("Security Deposit").fill("500.00");
     await page.getByRole("button", { name: "Allocate and create agreement" }).click();
     await expect(page).toHaveURL(/\/manager\/allocations\/.+/);
 
     await page.getByRole("link", { name: "Open contract & e-sign" }).click();
     await page.getByRole("button", { name: "Send for signature" }).click();
     await toast(page, "Sent for signature.");
+    contractUrl = new URL(page.url()).pathname.replace("/manager/", "/admin/");
 
     await page.goto("/manager/students");
     await page.getByRole("link", { name: studentName }).click();
@@ -67,21 +70,60 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
 
   await test.step("student opens unique portal, verifies via 6-digit OTP, signs agreement & downloads certified PDF", async () => {
     await page.goto(portalPath);
-    await expect(page.getByText(`Personal Student Portal · ${studentName}`)).toBeVisible();
-    await page.getByRole("tab", { name: /Agreements & Sign/ }).click();
-    await page.getByRole("button", { name: "Send 6-digit verification code" }).click();
-    await toast(page, "Verification code sent to your email.");
-    const code = lastOtpCode(studentEmail);
-    await page.getByLabel("6-digit verification code").fill(code);
-    await page.getByLabel("I have read and agree to the terms of this agreement.").check();
-    await page.getByRole("button", { name: "Verify & Sign Agreement" }).click();
-    await toast(page, "Agreement signed and cryptographically recorded.");
-    await expect(page.getByText("Signed", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Hello, ${studentName.split(" ")[0]}` })).toBeVisible();
+    await page.getByRole("link", { name: /needs your signature/ }).click();
+    const [pdf] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Open the agreement PDF" }).click()]);
+    await pdf.close();
+    await page.getByRole("button", { name: "Email me a code" }).click();
+    await toast(page, "Code sent to your email.");
+    // Sign by hand on the pad as well as by name.
+    const pad = (await page.locator("canvas").boundingBox())!;
+    await page.mouse.move(pad.x + 30, pad.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(pad.x + 120, pad.y + 30, { steps: 5 });
+    await page.mouse.move(pad.x + 200, pad.y + 90, { steps: 5 });
+    await page.mouse.up();
+    await page.getByLabel("6-digit code").fill(lastOtpCode(studentEmail));
+    await page.getByLabel("I have read this agreement and I agree to its terms.").check();
+    await page.getByRole("button", { name: "Sign agreement" }).click();
+    await toast(page, "Your signature is recorded. We will tell you when everyone has signed.");
+    await expect(page.getByRole("button", { name: "Sign agreement" })).toHaveCount(0);
+    await expect(page.getByText("Partly signed").first()).toBeVisible();
+  });
 
-    const pdfHref = await page.getByRole("link", { name: /Download PDF/ }).getAttribute("href");
+  await test.step("the property's landlord countersigns from their own link, which completes the agreement", async () => {
+    await signIn(page, "admin@example.com", PASSWORD);
+    await page.goto(contractUrl);
+    await expect(page.getByText("Opened by a signer")).toBeVisible();
+    await page.getByText("Send a new signing link").click();
+    await page.getByRole("button", { name: "Generate link", exact: true }).click();
+    const landlordPath = new URL(await page.getByLabel("Generated secure link").inputValue()).pathname;
+    expect(landlordPath).toMatch(/^\/landlord\//);
+    await signOut(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${landlordPath}?tab=agreements`);
+    const card = page.locator("section").filter({ has: page.getByRole("button", { name: "Sign agreement" }) }).filter({ hasText: studentName }).first();
+    await card.getByRole("button", { name: "Email me a code" }).click();
+    await toast(page, "Code sent to your email.");
+    await card.getByLabel("6-digit code").fill(lastOtpCode("landlord@example.com"));
+    await card.getByLabel("I have read this agreement and I agree to its terms.").check();
+    await card.getByRole("button", { name: "Sign agreement" }).click();
+    await toast(page, "Agreement signed by everyone. The final PDF is ready to download.");
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await signIn(page, "admin@example.com", PASSWORD);
+    await page.goto(contractUrl);
+    await expect(page.getByText("Unchanged since signing")).toBeVisible();
+    await expect(page.getByText("Signed by everyone")).toBeVisible();
+    await signOut(page);
+
+    await page.goto(`${portalPath}?tab=agreements`);
+    const pdfHref = await page.getByRole("link", { name: "Download signed PDF" }).getAttribute("href");
     const response = await page.request.get(pdfHref!);
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("application/pdf");
+    expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
   await test.step("manager records manual payment, performs check-in -> student acknowledges -> check-out settles deposit", async () => {
@@ -92,36 +134,46 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
     await toast(page, "Payment recorded.");
 
     await page.goto("/manager/check-in-out");
-    const checkInSelect = page.getByLabel("Student & Room Allocation");
-    const checkInValue = await checkInSelect.locator("option", { hasText: studentName }).first().getAttribute("value");
-    await checkInSelect.selectOption(checkInValue!);
-    await page.getByRole("textbox", { name: /Room Condition/i }).fill("Spotless room ready for move-in.");
-    await page.getByRole("button", { name: "Complete Check-in" }).click();
+    await page.getByRole("link", { name: `Check in ${studentName}` }).click();
+    await page.getByLabel("Room condition").fill("Spotless room ready for move-in.");
+    await page.getByLabel("Room photos").setInputFiles([1, 2].map((n) => ({ name: `room-${n}.png`, mimeType: "image/png", buffer: PNG })));
+    await page.getByRole("button", { name: "Add item" }).click();
+    await page.getByLabel("Item 5", { exact: true }).fill("Kettle");
+    await page.getByRole("switch", { name: "I have checked the signed agreement" }).click();
+    await page.getByRole("switch", { name: /Deposit of .* received/ }).click();
+    await page.getByRole("button", { name: "Complete check-in" }).click();
     await toast(page, "Check-in completed.");
     await signOut(page);
 
     await page.goto(portalPath);
-    const receiptTab = page.getByRole("tab", { name: "Rent & Payments" });
+    const receiptTab = page.getByRole("tab", { name: "Rent" });
     await receiptTab.click();
     const receiptHref = await page.getByRole("link", { name: /PDF/ }).first().getAttribute("href");
     const res = await page.request.get(receiptHref!);
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toContain("application/pdf");
 
-    await page.getByRole("tab", { name: "Accommodation & Check-in" }).click();
+    await page.getByRole("tab", { name: "Home" }).click();
     await page.getByLabel("Optional note").fill("All inventory received.");
-    await page.getByRole("button", { name: "Acknowledge Check-in & Inventory" }).click();
+    await page.getByRole("button", { name: "Confirm room and inventory" }).click();
     await toast(page, "Check-in inventory acknowledged.");
 
     await signIn(page, "manager@example.com", PASSWORD);
     await page.goto("/manager/check-in-out");
     await page.getByRole("tab", { name: /Check-out/ }).click();
-    const checkOutSelect = page.getByLabel("Active Stay");
-    const checkOutValue = await checkOutSelect.locator("option", { hasText: studentName }).first().getAttribute("value");
-    await checkOutSelect.selectOption(checkOutValue!);
-    await page.getByLabel("Room Inspection Summary").fill("Clean inspection on checkout.");
-    await page.getByRole("button", { name: "Complete Check-out & Settle Deposit" }).click();
-    await toast(page, "Check-out & deposit settlement completed. Room availability updated.");
+    await page.getByRole("link", { name: `Check out ${studentName}` }).click();
+    await expect(page.getByLabel("Item 5", { exact: true })).toHaveValue("Kettle");
+    await page.getByLabel("Condition of item 5").selectOption("Damaged");
+    await page.getByLabel("Room inspection").fill("Clean inspection on checkout.");
+    await page.getByRole("switch", { name: "The room was left clean" }).click();
+    await page.getByLabel("Damage found").fill("Kettle broken");
+    await page.getByLabel(/^Cost of the damage/).fill("25.00");
+    await page.getByLabel(/^Keep from the deposit/).fill("25.00");
+    await page.getByRole("button", { name: "Complete check-out" }).click();
+    await toast(page, "Check-out completed. The deposit is settled and the room is updated.");
+    await page.getByRole("tab", { name: "History" }).click();
+    const settled = page.getByRole("listitem").filter({ hasText: studentName }).filter({ hasText: "Kettle broken" });
+    await expect(settled).toContainText("Kept €25.00");
   });
 
   expect(problems).toEqual([]);
@@ -155,9 +207,9 @@ test("cleaning: manager assigns to student, student completes with photo on mobi
   await expect(card.getByRole("button", { name: "Done ✓" }).first()).toBeVisible();
   await card.getByRole("button", { name: "Mark done" }).first().click();
   await card.getByLabel("Photo").setInputFiles({ name: "after.png", mimeType: "image/png", buffer: PNG });
-  await card.getByRole("button", { name: "Upload Photo" }).click();
+  await card.getByRole("button", { name: "Add photo" }).click();
   await toast(page, "Cleaning photo added.");
-  await card.getByRole("button", { name: "Mark Cleaning Completed" }).click();
+  await card.getByRole("button", { name: "Mark as done" }).click();
   await toast(page, "Cleaning marked as completed. Waiting for manager verification.");
 
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -184,7 +236,7 @@ test("maintenance: student reports on portal, staff assigns & resolves, internal
   await page.getByLabel("Summary").fill(title);
   await page.getByLabel("Description").fill("Water under the sink");
   await page.getByLabel("Photo (optional)").setInputFiles({ name: "leak.png", mimeType: "image/png", buffer: PNG });
-  await page.getByRole("button", { name: "Submit Request" }).click();
+  await page.getByRole("button", { name: "Send request" }).click();
   await toast(page, "Maintenance request submitted.");
 
   await signIn(page, "manager@example.com");
@@ -256,7 +308,7 @@ test("landlord portal link isolates properties and admin manages managers/settin
   await signOut(page);
 
   await page.goto(landlordUrl);
-  await expect(page.getByText("Landlord Portal · Brandt Immobilien GmbH")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Brandt Immobilien GmbH" })).toBeVisible();
   await expect(page.getByText("Spree Campus House").first()).toBeVisible();
   await expect(page.getByText("Isar Residence")).toHaveCount(0);
 });

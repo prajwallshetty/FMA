@@ -1,4 +1,5 @@
 import "server-only";
+import { landlordContracts } from "@/modules/contracts/service";
 import { db } from "@/lib/database/client";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { addDays, addMonths, formatDate, formatMoney, monthLabel, startOfMonth, titleCase, todayIn } from "@/lib/format";
@@ -6,7 +7,7 @@ import { can, assertCan, type Actor } from "@/lib/permissions/actor";
 import type { Permission } from "@/lib/permissions/matrix";
 import { applicationScope, cleaningScope, invoiceScope, maintenanceScope, propertyScope, studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
-import { outstanding } from "@/modules/rent/status";
+import { netPaid, outstanding } from "@/modules/rent/status";
 import { RoleName } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -65,10 +66,10 @@ async function occupancyRows(actor: Actor, filters: ReportFilters) {
 async function revenueByProperty(actor: Actor, filters: ReportFilters) {
   const payments = await db.payment.findMany({
     where: { status: "COMPLETED", paidAt: { gte: filters.from, lt: addDays(filters.to, 1) }, invoice: { property: scopedProperties(actor, filters) } },
-    select: { amount: true, invoice: { select: { propertyId: true } } },
+    select: { amount: true, refundedAmount: true, invoice: { select: { propertyId: true } } },
   });
   const totals = new Map<string, number>();
-  for (const p of payments) totals.set(p.invoice.propertyId, (totals.get(p.invoice.propertyId) ?? 0) + p.amount);
+  for (const p of payments) totals.set(p.invoice.propertyId, (totals.get(p.invoice.propertyId) ?? 0) + netPaid(p));
   return totals;
 }
 
@@ -153,12 +154,12 @@ const builders: Record<string, (actor: Actor, f: ReportFilters, currency: string
   async revenue(actor, filters, currency) {
     const payments = await db.payment.findMany({
       where: { status: "COMPLETED", paidAt: { gte: filters.from, lt: addDays(filters.to, 1) }, invoice: { property: scopedProperties(actor, filters) } },
-      select: { amount: true, paidAt: true },
+      select: { amount: true, refundedAmount: true, paidAt: true },
     });
     const months = new Map<string, number>();
     for (let m = startOfMonth(filters.from); m <= filters.to; m = addMonths(m, 1)) months.set(monthLabel(m), 0);
-    for (const p of payments) months.set(monthLabel(p.paidAt), (months.get(monthLabel(p.paidAt)) ?? 0) + p.amount);
-    const total = payments.reduce((s, p) => s + p.amount, 0);
+    for (const p of payments) months.set(monthLabel(p.paidAt), (months.get(monthLabel(p.paidAt)) ?? 0) + netPaid(p));
+    const total = payments.reduce((s, p) => s + netPaid(p), 0);
     return {
       columns: [{ key: "month", label: "Month" }, { key: "collected", label: "Collected", align: "right" }],
       rows: [...months].map(([month, value]) => ({ month, collected: formatMoney(value, currency) })),
@@ -354,7 +355,7 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
     db.student.count({ where: { AND: [studentScope(actor), { status: "ACTIVE" }] } }),
     db.studentApplication.count({ where: { AND: [applicationScope(actor), { status: { in: ["SUBMITTED", "UNDER_REVIEW", "ADDITIONAL_INFO_REQUIRED"] } }, filters.propertyId ? { propertyId: filters.propertyId } : {}] } }),
     db.studentApplication.count({ where: { AND: [applicationScope(actor), { submittedAt: { gte: filters.from, lt: addDays(filters.to, 1) } }] } }),
-    db.payment.findMany({ where: { status: "COMPLETED", ...paidWindow, invoice: { property } }, select: { amount: true } }),
+    db.payment.findMany({ where: { status: "COMPLETED", ...paidWindow, invoice: { property } }, select: { amount: true, refundedAmount: true } }),
     db.invoice.findMany({ where: { status: { in: ["PENDING", "PARTIALLY_PAID", "OVERDUE", "FAILED"] }, property, ...statusFilter }, select: { amount: true, amountPaid: true, status: true } }),
     db.invoice.groupBy({ by: ["status"], where: { property, dueDate: { gte: filters.from, lte: filters.to } }, _count: true }),
     db.contract.count({ where: { status: { in: ["DRAFT", "SENT", "VIEWED", "PARTIALLY_SIGNED"] }, OR: [{ property }, { agreement: { property } }] } }),
@@ -429,7 +430,7 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
   const weekStart = addDays(today, -6);
   const [newStudents, trendPayments, trendAllocations] = await Promise.all([
     db.student.findMany({ where: { AND: [studentScope(actor), { createdAt: { gte: weekStart } }] }, select: { createdAt: true } }),
-    db.payment.findMany({ where: { status: "COMPLETED", paidAt: { gte: trendStart }, invoice: { property } }, select: { amount: true, paidAt: true } }),
+    db.payment.findMany({ where: { status: "COMPLETED", paidAt: { gte: trendStart }, invoice: { property } }, select: { amount: true, refundedAmount: true, paidAt: true } }),
     db.roomAllocation.findMany({
       where: { status: { in: ["RESERVED", "ACTIVE", "ENDED"] }, endDate: { gte: trendStart }, bed: { room: { property } } },
       select: { startDate: true, endDate: true },
@@ -438,7 +439,7 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
   const months = Array.from({ length: 12 }, (_, i) => addMonths(trendStart, i));
   const revenueTrend = months.map((m) => ({
     month: monthLabel(m),
-    revenue: trendPayments.filter((p) => monthLabel(p.paidAt) === monthLabel(m)).reduce((s, p) => s + p.amount, 0) / 100,
+    revenue: trendPayments.filter((p) => monthLabel(p.paidAt) === monthLabel(m)).reduce((s, p) => s + netPaid(p), 0) / 100,
   }));
   const occupancyTrend = months.map((m) => {
     const point = m.getTime() === startOfMonth(today).getTime() ? today : addDays(addMonths(m, 1), -1);
@@ -471,7 +472,7 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
       pendingApps,
       newApps,
       pendingAgreements,
-      revenue: windowPayments.reduce((s, p) => s + p.amount, 0),
+      revenue: windowPayments.reduce((s, p) => s + netPaid(p), 0),
       pendingRent,
       overdueRent,
       outstanding: pendingRent + overdueRent,
@@ -534,16 +535,7 @@ export async function landlordPortalData(landlordId: string) {
       orderBy: { createdAt: "desc" },
       take: 30,
     }),
-    db.contract.findMany({
-      where: { OR: [{ landlordId }, { agreement: { property: { landlordId } } }] },
-      include: {
-        property: { select: { name: true } },
-        agreement: { include: { property: { select: { name: true } }, allocation: { include: { bed: { include: { room: true } } } } } },
-        documents: { where: { deletedAt: null } },
-        signatures: true,
-      },
-      orderBy: { createdAt: "desc" },
-    }),
+    landlordContracts(landlordId),
     db.document.findMany({
       where: { deletedAt: null, category: { in: ["PROPERTY", "LANDLORD_AGREEMENT"] }, OR: [{ landlordId }, { property: { landlordId } }] },
       orderBy: { updatedAt: "desc" },
@@ -555,8 +547,13 @@ export async function landlordPortalData(landlordId: string) {
     (s, p) => s + p.rooms.reduce((rs, r) => rs + r.beds.filter((b) => b.status === "IN_SERVICE" && b.allocations.length > 0).length, 0),
     0,
   );
-  const collected = payments.reduce((s, p) => s + p.amount, 0);
-  const totalOutstanding = invoices.filter((i) => !["PAID", "REFUNDED"].includes(i.status)).reduce((s, i) => s + outstanding(i), 0);
+  // Totals come from the database, not from the 50 most recent rows shown in the lists.
+  const [paid, open] = await Promise.all([
+    db.payment.aggregate({ where: { status: "COMPLETED", invoice: { property: { landlordId } } }, _sum: { amount: true, refundedAmount: true } }),
+    db.invoice.aggregate({ where: { property: { landlordId }, status: { in: ["PENDING", "PARTIALLY_PAID", "OVERDUE", "FAILED"] } }, _sum: { amount: true, amountPaid: true } }),
+  ]);
+  const collected = (paid._sum.amount ?? 0) - (paid._sum.refundedAmount ?? 0);
+  const totalOutstanding = (open._sum.amount ?? 0) - (open._sum.amountPaid ?? 0);
 
   return {
     currency: settings.currency,

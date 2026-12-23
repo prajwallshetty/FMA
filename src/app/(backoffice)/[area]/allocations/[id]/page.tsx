@@ -25,7 +25,8 @@ export default async function AllocationPage({ params }: RecordProps) {
         actions={
           <>
             <StatusBadge status={a.status} />
-            <LinkButton variant="outline" href={`${base}/check-in-out`}>Check-in / Check-out</LinkButton>
+            {!a.checkIn && ["RESERVED", "ACTIVE"].includes(a.status) && <LinkButton variant="outline" href={`${base}/check-in-out?tab=checkin&stay=${a.id}`}>Check in</LinkButton>}
+            {!a.checkOut && a.status === "ACTIVE" && <LinkButton variant="outline" href={`${base}/check-in-out?tab=checkout&stay=${a.id}`}>Check out</LinkButton>}
           </>
         }
       />

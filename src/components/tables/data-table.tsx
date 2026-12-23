@@ -61,9 +61,6 @@ export function DataTable<T>({
   card?: (row: T) => ReactNode;
 }) {
   const filtered = params.q || filters.some((f) => params.filter(f.name));
-  const [lead, ...rest] = columns;
-  const detail = rest.filter((c) => c.label);
-  const extras = rest.filter((c) => !c.label);
 
   return (
     <div>
@@ -72,85 +69,102 @@ export function DataTable<T>({
       {rows.length === 0 ? (
         <EmptyState title={filtered ? "No results" : emptyTitle} description={filtered ? "Try a different search or filter." : emptyDescription} action={filtered ? undefined : emptyAction} />
       ) : (
-        <>
-          {/* Phones: one card per record. */}
-          <ul className="md:hidden">
-            {rows.map((row) => (
-              <li key={rowKey(row)} className="border-b border-border px-4 py-4 last:border-0">
-                {card ? (
-                  card(row)
-                ) : (
-                  <>
-                    <div className="flex items-start justify-between gap-3">
-                      {select && <span className="pt-0.5">{select(row)}</span>}
-                      <div className="min-w-0 flex-1 text-sm font-semibold text-primary">{lead.render(row)}</div>
-                    </div>
-                    {detail.length > 0 && (
-                      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
-                        {detail.map((c) => (
-                          <div key={c.key} className="min-w-0">
-                            <dt className="text-[0.7rem] font-medium text-muted-foreground">{c.label}</dt>
-                            <dd className={cn("mt-0.5 truncate text-sm text-foreground", c.align === "right" && "tabular")}>{c.render(row)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                    {extras.length > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-3">
-                        {extras.map((c) => (
-                          <span key={c.key}>{c.render(row)}</span>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          {/* Tablet and up: the full table. */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                  {select && <th className="w-10 px-4 py-2.5 sm:px-5"><span className="sr-only">Select</span></th>}
-                  {columns.map((c) => {
-                    const active = c.sortKey && params.sort === c.sortKey;
-                    const next = active && params.dir === "desc" ? "asc" : "desc";
-                    return (
-                      <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-semibold whitespace-nowrap sm:px-5", c.align === "right" && "text-right", hidden(c))}>
-                        {c.sortKey ? (
-                          <Link href={href(basePath, params, { sort: c.sortKey, dir: next, page: undefined })} className="inline-flex items-center gap-1 transition-colors hover:text-brand-ink">
-                            {c.label}
-                            {active && (params.dir === "desc" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />)}
-                          </Link>
-                        ) : (
-                          c.label
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={rowKey(row)} className="border-b border-border transition-colors last:border-0 hover:bg-brand-soft/35">
-                    {select && <td className="px-4 py-3 sm:px-5">{select(row)}</td>}
-                    {columns.map((c) => (
-                      <td key={c.key} className={cn("px-4 py-3 align-middle whitespace-nowrap sm:px-5", c.align === "right" && "tabular text-right", hidden(c))}>
-                        {c.render(row)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <RecordTable rows={rows} columns={columns} rowKey={rowKey} sort={{ basePath, params }} select={select} card={card} />
       )}
 
       <ListPager basePath={basePath} params={params} total={total} />
     </div>
+  );
+}
+
+/** Rows as a table from `md` up and as one card per record on phones. */
+export function RecordTable<T>({ rows, columns, rowKey, sort, select, card }: {
+  rows: T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string;
+  sort?: { basePath: string; params: ListParams };
+  select?: (row: T) => ReactNode;
+  card?: (row: T) => ReactNode;
+}) {
+  const [lead, ...rest] = columns;
+  const detail = rest.filter((c) => c.label);
+  const extras = rest.filter((c) => !c.label);
+  return (
+    <>
+      {/* Phones: one card per record. */}
+      <ul className="md:hidden">
+        {rows.map((row) => (
+          <li key={rowKey(row)} className="border-b border-border px-4 py-4 last:border-0">
+            {card ? (
+              card(row)
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  {select && <span className="pt-0.5">{select(row)}</span>}
+                  <div className="min-w-0 flex-1 text-sm font-semibold text-primary">{lead.render(row)}</div>
+                </div>
+                {detail.length > 0 && (
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+                    {detail.map((c) => (
+                      <div key={c.key} className="min-w-0">
+                        <dt className="text-[0.7rem] font-medium text-muted-foreground">{c.label}</dt>
+                        <dd className={cn("mt-0.5 truncate text-sm text-foreground", c.align === "right" && "tabular")}>{c.render(row)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {extras.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {extras.map((c) => (
+                      <span key={c.key}>{c.render(row)}</span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {/* Tablet and up: the full table. */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
+              {select && <th className="w-10 px-4 py-2.5 sm:px-5"><span className="sr-only">Select</span></th>}
+              {columns.map((c) => {
+                const active = sort && c.sortKey && sort.params.sort === c.sortKey;
+                const next = active && sort?.params.dir === "desc" ? "asc" : "desc";
+                return (
+                  <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-semibold whitespace-nowrap sm:px-5", c.align === "right" && "text-right", hidden(c))}>
+                    {sort && c.sortKey ? (
+                      <Link href={href(sort.basePath, sort.params, { sort: c.sortKey, dir: next, page: undefined })} className="inline-flex items-center gap-1 transition-colors hover:text-brand-ink">
+                        {c.label}
+                        {active && (sort?.params.dir === "desc" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />)}
+                      </Link>
+                    ) : (
+                      c.label
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={rowKey(row)} className="border-b border-border transition-colors last:border-0 hover:bg-brand-soft/35">
+                {select && <td className="px-4 py-3 sm:px-5">{select(row)}</td>}
+                {columns.map((c) => (
+                  <td key={c.key} className={cn("px-4 py-3 align-middle whitespace-nowrap sm:px-5", c.align === "right" && "tabular text-right", hidden(c))}>
+                    {c.render(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

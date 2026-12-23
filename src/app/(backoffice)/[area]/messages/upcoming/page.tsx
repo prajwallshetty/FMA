@@ -19,7 +19,7 @@ export default async function Upcoming({ params }: AreaProps) {
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
         What the reminder rules will send over the next 7 days, worked out with the same logic as the real run. Switch reminders on or off in{" "}
-        {can(actor, "settings.manage") ? <Link className="text-brand-ink hover:underline" href={`${base}/settings/reminders`}>Reminder settings</Link> : "Reminder settings"}.
+        {can(actor, "settings.manage") ? <Link className="text-brand-ink underline underline-offset-2" href={`${base}/settings/reminders`}>Reminder settings</Link> : "Reminder settings"}.
       </p>
       {items.length === 0 ? (
         <Panel><EmptyState icon={CalendarClock} title="Nothing scheduled for the next 7 days" description="Reminders appear here when a rent due date, cleaning turn, check-in or similar event is coming up." /></Panel>
@@ -28,7 +28,7 @@ export default async function Upcoming({ params }: AreaProps) {
           <Panel key={day} title={day} description={`${list.length} message${list.length === 1 ? "" : "s"}`} flush>
             <ul>
               {list.map((i) => (
-                <ListRow key={`${i.ruleName}-${i.studentId}-${i.day.toISOString()}`} href={`${base}/students/${i.studentId}`} title={`${i.studentName} · ${KIND_LABEL[i.kind]}`} meta={i.body} />
+                <li key={`${i.ruleName}-${i.studentId}-${i.day.toISOString()}`}><ListRow href={`${base}/students/${i.studentId}`} title={`${i.studentName} · ${KIND_LABEL[i.kind]}`} meta={i.body} /></li>
               ))}
             </ul>
           </Panel>

@@ -333,9 +333,9 @@ async function main() {
           checkInDate: start,
           roomCondition: "Clean, freshly painted, desk and mattress in good order.",
           inventory: [
-            { item: "Bed & Mattress", present: true, condition: "Good" },
-            { item: "Desk & Chair", present: true, condition: "Good" },
-            { item: "Room Key", present: true, condition: "1 issued" },
+            { item: "Bed and mattress", condition: "Good", quantity: 1 },
+            { item: "Desk and chair", condition: "Good", quantity: 1 },
+            { item: "Room keys", condition: "Good", quantity: 1 },
           ],
           depositConfirmed: true,
           signedDocsVerified: true,

@@ -34,14 +34,14 @@ export const sendReminders = action({ schema: z.object({ ids: z.array(z.string()
   return sent === 0 ? "Select at least one unpaid invoice." : `Sent ${sent} ${sent === 1 ? "reminder" : "reminders"}.`;
 });
 
-export const refundPayment = action({ schema: z.object({ id }), permission: "payments.refund" }, async (input, actor) => {
-  await service.refundPayment(actor, input.id);
+export const refundPayment = action({ schema: z.object({ id, amount: money }), permission: "payments.refund" }, async (input, actor) => {
+  await service.refundPayment(actor, input.id, input.amount);
   return "Payment refunded.";
 });
 
-export const confirmDepositPayment = action({ schema: z.object({ id }), permission: "rent.write" }, async (input, actor) => {
-  await service.recordDepositPayment(actor, input.id);
-  return "Deposit marked as held.";
+export const confirmDepositPayment = action({ schema: z.object({ id, amount: money }), permission: "rent.write" }, async (input, actor) => {
+  await service.recordDepositPayment(actor, input.id, input.amount);
+  return "Deposit payment recorded.";
 });
 
 export const settleDepositAction = action(

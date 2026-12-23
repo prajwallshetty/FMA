@@ -75,15 +75,14 @@ export default async function ReminderSettings({ params }: AreaProps) {
         <Panel title="Automated reminders" flush>
           <ul>
             {rules.map((r) => (
-              <li key={r.id} className="border-b border-border last:border-0">
+              <li key={r.id} className="relative border-b border-border last:border-0">
                 <details className="group">
-                  <summary className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-5">
+                  <summary className="flex min-h-16 items-center gap-3 py-3 pr-20 pl-4 sm:pl-5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-primary">{r.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">{KIND_LABEL[r.kind]} · {timing(r)}</span>
                     </span>
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
-                    <RuleToggle id={r.id} name={r.name} enabled={r.enabled} />
                   </summary>
                   <div className="border-t border-border bg-muted/30 px-4 py-4 sm:px-5">
                     <ActionForm action={saveRule} submit="Save reminder" className="sm:grid-cols-2">
@@ -98,6 +97,7 @@ export default async function ReminderSettings({ params }: AreaProps) {
                     )}
                   </div>
                 </details>
+                <span className="absolute top-0 right-4 flex h-16 items-center sm:right-5"><RuleToggle id={r.id} name={r.name} enabled={r.enabled} /></span>
               </li>
             ))}
           </ul>

@@ -159,7 +159,7 @@ export function MobileNav({ role, permissions, organization }: { role: RoleName;
           <li className="flex-1">
             <button
               type="button"
-              aria-label="Open navigation"
+              aria-label="More: open navigation"
               aria-expanded={open}
               onClick={() => setOpen(true)}
               className="flex min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[0.68rem] font-medium text-sidebar-foreground transition-colors active:bg-sidebar-accent"

@@ -135,7 +135,7 @@ export default async function DashboardPage({ params, searchParams }: AreaProps)
           {todayActivities.upcomingCheckIns.length === 0 ? <EmptyState title="No arrivals" icon={LogIn} /> : (
             <ul>
               {todayActivities.upcomingCheckIns.map((a) => (
-                <li key={a.id}><ListRow href={`${base}/check-in-out`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.startDate)}</span>} /></li>
+                <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkin&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.startDate)}</span>} /></li>
               ))}
             </ul>
           )}
@@ -144,7 +144,7 @@ export default async function DashboardPage({ params, searchParams }: AreaProps)
           {todayActivities.upcomingCheckOuts.length === 0 ? <EmptyState title="No departures" icon={LogOut} /> : (
             <ul>
               {todayActivities.upcomingCheckOuts.map((a) => (
-                <li key={a.id}><ListRow href={`${base}/check-in-out`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.endDate)}</span>} /></li>
+                <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkout&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.endDate)}</span>} /></li>
               ))}
             </ul>
           )}

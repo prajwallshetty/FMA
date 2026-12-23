@@ -1,3 +1,4 @@
+import { RecordTable } from "@/components/tables/data-table";
 import { ReportBars } from "@/components/charts/charts";
 import { AutoSubmitSelect } from "@/components/forms/form";
 import { EmptyState, Kpi, KpiGrid, LinkButton, Panel } from "@/components/layout/page";
@@ -39,12 +40,11 @@ export async function ReportView({ actor, list, basePath }: { actor: Actor; list
       {report.chart && report.chart.length > 0 && <Panel title={report.title} className="mb-4"><ReportBars data={report.chart} /></Panel>}
       <Panel flush title="Data">
         {report.rows.length === 0 ? <EmptyState title="No data for these filters" /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">{report.columns.map((c) => <th key={c.key} scope="col" className={`px-4 py-2 font-medium ${c.align === "right" ? "text-right" : ""}`}>{c.label}</th>)}</tr></thead>
-              <tbody>{report.rows.map((row, i) => <tr key={i} className="border-b border-border last:border-0">{report.columns.map((c) => <td key={c.key} className={`px-4 py-2.5 ${c.align === "right" ? "tabular text-right" : ""}`}>{row[c.key]}</td>)}</tr>)}</tbody>
-            </table>
-          </div>
+          <RecordTable
+            rows={report.rows.map((row, index) => ({ row, index }))}
+            rowKey={({ index }) => String(index)}
+            columns={report.columns.map((c) => ({ key: c.key, label: c.label, align: c.align === "right" ? ("right" as const) : undefined, render: ({ row }: { row: (typeof report.rows)[number] }) => row[c.key] }))}
+          />
         )}
       </Panel>
     </>

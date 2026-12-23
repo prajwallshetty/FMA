@@ -7,7 +7,7 @@ Audience: the engineer connecting real provider accounts.
 | Integration | Live adapter | Sandbox tested | Live verified |
 | --- | --- | --- | --- |
 | Stripe | `lib/integrations/payments.ts` | Yes | No |
-| DocuSign | `lib/integrations/esignature.ts` | Yes | No |
+| E-signature | built in, `modules/contracts/service.ts` | n/a | Yes, by automated tests |
 | Resend, Microsoft 365 | `lib/integrations/email.ts` | Yes | No |
 | Twilio WhatsApp | `lib/integrations/whatsapp.ts` | Yes | No |
 | Xero | `lib/integrations/accounting.ts` | Yes | No |
@@ -24,13 +24,9 @@ Audience: the engineer connecting real provider accounts.
 - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `payment_intent.payment_failed`.
 - Check in test mode: pay with `4242 4242 4242 4242` and confirm the invoice changes only after the webhook arrives. Decline with `4000 0000 0000 0002`. Resend an event from the dashboard and confirm no second payment. Refund from the Payments page.
 
-## DocuSign
+## E-signature
 
-- Variables: `DOCUSIGN_INTEGRATION_KEY`, `DOCUSIGN_USER_ID`, `DOCUSIGN_ACCOUNT_ID`, `DOCUSIGN_PRIVATE_KEY_BASE64`, `DOCUSIGN_WEBHOOK_SECRET`, `DOCUSIGN_BASE_URL`, `DOCUSIGN_OAUTH_HOST`.
-- Grant JWT consent once for the impersonated user.
-- Connect configuration: JSON (SIM) format, HMAC enabled, URL `https://<host>/api/webhooks/docusign`, events envelope sent, delivered, completed, declined and voided, and recipient delivered and completed.
-- Students sign from DocuSign's own email. The adapter does not use embedded signing.
-- Check: send a contract, sign it, and confirm the signed PDF appears as version 2 of the document and the tenancy becomes active. The signature tab anchors to the hidden `/sig1/` text, so confirm its position on the real PDF.
+Built in. No outside provider is used. Each signer opens their personal link, confirms a one-time code sent to their email address, and signs with their typed name (and a drawing if they like). See `docs/ESIGNATURE.md`.
 
 ## Email
 

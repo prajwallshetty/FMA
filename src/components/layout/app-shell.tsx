@@ -57,6 +57,7 @@ export async function AppShell({ actor, children }: { actor: Actor; children: Re
                 <span className="flex size-9 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-white" aria-hidden>
                   {initials(actor.name)}
                 </span>
+                <span className="sr-only">Account menu</span>
                 <span className="hidden max-w-36 text-left leading-tight sm:block">
                   <span className="block truncate text-[0.8rem] font-semibold text-primary">{actor.name}</span>
                   <span className="block text-[0.7rem] text-muted-foreground">{titleCase(actor.role)}</span>

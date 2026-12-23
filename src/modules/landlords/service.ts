@@ -4,7 +4,7 @@ import { db } from "@/lib/database/client";
 import { ConflictError, NotFoundError } from "@/lib/errors";
 import { contains, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
-import { landlordScope } from "@/lib/permissions/scope";
+import { landlordScope, propertyScope } from "@/lib/permissions/scope";
 import { generateAccessLink } from "@/modules/access/service";
 import { AccessSubjectType } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
@@ -61,8 +61,10 @@ export async function getLandlord(actor: Actor, id: string) {
     where: { id, ...landlordScope(actor) },
     include: {
       properties: {
-        where: { archivedAt: null },
+        // A manager sees the properties assigned to them, not the landlord's whole portfolio.
+        where: { archivedAt: null, ...propertyScope(actor) },
         include: {
+          maintenance: { orderBy: { createdAt: "desc" }, take: 10, select: { id: true, title: true, status: true, createdAt: true } },
           rooms: { where: { archivedAt: null }, include: { beds: true } },
           invoices: { select: { amount: true, amountPaid: true, status: true } },
         },
@@ -103,8 +105,11 @@ export async function updateLandlord(actor: Actor, id: string, input: LandlordIn
 
 export async function archiveLandlord(actor: Actor, id: string) {
   assertCan(actor, "landlords.write");
-  const landlord = await getLandlord(actor, id);
-  if (landlord.properties.length > 0) throw new ConflictError("Reassign or archive this landlord's properties first.");
-  await db.landlord.update({ where: { id }, data: { archivedAt: new Date() } });
+  await getLandlord(actor, id);
+  if (await db.property.count({ where: { landlordId: id, archivedAt: null } })) throw new ConflictError("Reassign or archive this landlord's properties first.");
+  await db.$transaction([
+    db.landlord.update({ where: { id }, data: { archivedAt: new Date() } }),
+    db.accessToken.updateMany({ where: { landlordId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
   await audit(actor, { action: "landlord.archived", entityType: "Landlord", entityId: id });
 }

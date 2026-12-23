@@ -83,7 +83,7 @@ test("wrong credentials show one generic message", async ({ page }) => {
 test("invalid or forged student and landlord portal tokens refuse access", async ({ page, request }) => {
   for (const path of ["/student/invalid-token-123", "/landlord/invalid-token-123"]) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: "Link Unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Link unavailable" })).toBeVisible();
   }
   expect((await request.get("/api/portal/student/invalid-token-123/documents/anything/download")).status()).toBe(401);
   expect((await request.get("/api/portal/landlord/invalid-token-123/documents/anything/download")).status()).toBe(401);

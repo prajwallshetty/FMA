@@ -54,6 +54,7 @@ export const signStudentAgreement = publicAction(
     token: text(200),
     contractId: id,
     signatureText: text(120),
+    signatureImage: z.string().max(420_000).optional(),
     verificationCode: text(10),
     agreeTerms: checkbox,
   }),
@@ -62,7 +63,7 @@ export const signStudentAgreement = publicAction(
     if (!portal) throw new DomainError("This access link is invalid, expired or revoked.");
     if (!input.agreeTerms) throw new DomainError("Confirm that you agree to the terms before signing.", { agreeTerms: "Required." });
     const ip = await clientIp();
-    await portalSignContract({
+    const { complete } = await portalSignContract({
       contractId: input.contractId,
       accessTokenId: portal.tokenId,
       signerType: SignerType.STUDENT,
@@ -70,11 +71,12 @@ export const signStudentAgreement = publicAction(
       signerName: portal.student.name,
       signerEmail: portal.student.email,
       signatureText: input.signatureText,
+      signatureImage: input.signatureImage,
       verificationCode: input.verificationCode,
       ipAddress: ip,
       userAgent: await reqUserAgent(),
     });
-    return "Agreement signed and cryptographically recorded.";
+    return complete ? "Agreement signed by everyone. The final PDF is ready to download." : "Your signature is recorded. We will tell you when everyone has signed.";
   },
 );
 
@@ -83,6 +85,7 @@ export const signLandlordAgreement = publicAction(
     token: text(200),
     contractId: id,
     signatureText: text(120),
+    signatureImage: z.string().max(420_000).optional(),
     verificationCode: text(10),
     agreeTerms: checkbox,
   }),
@@ -91,7 +94,7 @@ export const signLandlordAgreement = publicAction(
     if (!portal) throw new DomainError("This access link is invalid, expired or revoked.");
     if (!input.agreeTerms) throw new DomainError("Confirm that you agree to the terms before signing.", { agreeTerms: "Required." });
     const ip = await clientIp();
-    await portalSignContract({
+    const { complete } = await portalSignContract({
       contractId: input.contractId,
       accessTokenId: portal.tokenId,
       signerType: SignerType.LANDLORD,
@@ -99,11 +102,12 @@ export const signLandlordAgreement = publicAction(
       signerName: portal.landlord.contactName,
       signerEmail: portal.landlord.email,
       signatureText: input.signatureText,
+      signatureImage: input.signatureImage,
       verificationCode: input.verificationCode,
       ipAddress: ip,
       userAgent: await reqUserAgent(),
     });
-    return "Agreement signed and cryptographically recorded.";
+    return complete ? "Agreement signed by everyone. The final PDF is ready to download." : "Your signature is recorded. We will tell you when everyone has signed.";
   },
 );
 

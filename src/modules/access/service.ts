@@ -1,9 +1,9 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { audit } from "@/lib/audit";
-import { newToken, sha256 } from "@/lib/auth/crypto";
+import { hmacHex, newToken, safeEqual, sha256 } from "@/lib/auth/crypto";
 import { db } from "@/lib/database/client";
-import { appUrl } from "@/lib/env";
+import { appSecret, appUrl } from "@/lib/env";
 import { DomainError, NotFoundError } from "@/lib/errors";
 import { addDays, formatDateTime } from "@/lib/format";
 import { getEmailProvider } from "@/lib/integrations/email";
@@ -215,20 +215,23 @@ export async function requireLandlordPortal(rawToken: string) {
 
 // ---------------------------------------------------------------- Sensitive action verification (OTP)
 
+// Keyed, because a plain hash of six digits can be reversed by trying them all.
+const codeHash = (accessTokenId: string, purpose: string, code: string) => hmacHex(appSecret(), `portal-otp:${accessTokenId}:${purpose}:${code}`);
+
 export async function sendPortalVerificationCode(rawToken: string, expectedType: AccessSubjectType, purpose: string, ipAddress = "unknown") {
   const result = await inspectAccessToken(rawToken, expectedType);
   if (result.state !== "valid") throw new DomainError("Your access link is invalid or has expired.");
   const { record } = result;
-  await enforceRateLimit(`portal-otp:${record.id}:${ipAddress}`, 8, 900);
+  await enforceRateLimit(`portal-otp:${record.id}`, 8, 900);
 
   const email = expectedType === AccessSubjectType.STUDENT ? record.student!.email : record.landlord!.email;
   const name = expectedType === AccessSubjectType.STUDENT ? record.student!.name : record.landlord!.contactName;
-  const code = String(randomInt(100_000, 999_999));
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const expiresAt = new Date(Date.now() + 15 * 60_000);
 
   await db.$transaction([
     db.portalVerification.updateMany({ where: { accessTokenId: record.id, purpose, usedAt: null }, data: { usedAt: new Date() } }),
-    db.portalVerification.create({ data: { accessTokenId: record.id, purpose, codeHash: sha256(code), expiresAt } }),
+    db.portalVerification.create({ data: { accessTokenId: record.id, purpose, codeHash: codeHash(record.id, purpose, code), expiresAt } }),
   ]);
 
   const settings = await getSettings();
@@ -236,7 +239,7 @@ export async function sendPortalVerificationCode(rawToken: string, expectedType:
   await provider.send({
     to: email,
     subject: `Verification code: ${code} – ${settings.organizationName}`,
-    text: `Hello ${name},\n\nYour 6-digit verification code for ${purpose.replace(/_/g, " ")} is:\n\n${code}\n\nThis code expires in 15 minutes.`,
+    text: `Hello ${name},\n\nYour 6-digit verification code ${purpose.startsWith("SIGN_") ? "to sign your agreement" : "to change your details"} is:\n\n${code}\n\nThis code expires in 15 minutes. If you did not ask for it, you can ignore this email.`,
   });
 
   await db.auditLog.create({
@@ -272,10 +275,11 @@ export async function verifyAndConsumePortalCode(
     orderBy: { createdAt: "desc" },
   });
   if (!latest) throw new DomainError("Request a fresh verification code first.", { verificationCode: "No active verification code." });
-  if (latest.attempts >= 5) throw new DomainError("Too many wrong verification codes. Request a new code.", { verificationCode: "Code locked." });
+  // Claim an attempt before comparing, so guesses sent at the same moment all count.
+  const claimed = await db.portalVerification.updateMany({ where: { id: latest.id, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } });
+  if (claimed.count === 0) throw new DomainError("Too many wrong verification codes. Request a new code.", { verificationCode: "Code locked." });
 
-  if (latest.codeHash !== sha256(cleanCode)) {
-    await db.portalVerification.update({ where: { id: latest.id }, data: { attempts: { increment: 1 } } });
+  if (!safeEqual(latest.codeHash, codeHash(accessTokenId, purpose, cleanCode))) {
     await db.auditLog.create({
       data: { accessTokenId, actorLabel: actorEmail, action: "portal.verification_failed", entityType: "PortalVerification", entityId: latest.id, ipAddress },
     });

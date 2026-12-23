@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { ShieldAlert } from "lucide-react";
-import { ActionButton, ActionForm, CheckField, ConsentField, Field } from "@/components/forms/form";
+import Link from "next/link";
+import { BedDouble, CalendarClock, ChevronRight, CreditCard, FileSignature, Sparkles } from "lucide-react";
+import { ActionButton, ActionForm, CheckField, Field } from "@/components/forms/form";
 import { EmptyState, Facts, Kpi, KpiGrid, Panel } from "@/components/layout/page";
-import { PortalVerificationButton } from "@/components/layout/portal-verification-box";
-import { enumOptions } from "@/components/tables/data-table";
+import { AgreementCard, canSign } from "@/components/portal/agreement-card";
+import { PortalShell, PortalUnavailable } from "@/components/portal/shell";
+import { InspectionDetails } from "@/components/portal/inspection-details";
+import { PortalVerificationButton } from "@/components/portal/verification-button";
+import { enumOptions, RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate, formatDateTime, formatMoney, isoDate, titleCase } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { inspectAccessToken } from "@/modules/access/service";
-import { currentAllocation } from "@/modules/allocations/service";
+import { portalStay } from "@/modules/allocations/service";
 import { studentCleaningTasks } from "@/modules/cleaning/service";
 import { studentContracts } from "@/modules/contracts/service";
 import { studentPortalMaintenanceList } from "@/modules/maintenance/service";
@@ -30,37 +34,19 @@ import { AccessSubjectType, MaintenanceCategory, MaintenancePriority } from "@/g
 
 export const metadata: Metadata = { title: "Student Portal" };
 
-function InvalidPortal({ state }: { state: "invalid" | "expired" | "revoked" }) {
-  const msg =
-    state === "revoked"
-      ? "This student access link has been revoked by your accommodation manager."
-      : state === "expired"
-        ? "This student access link has expired. Please request a fresh link from your accommodation manager."
-        : "This student access link is not valid.";
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Panel className="max-w-md text-center">
-        <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-danger-soft text-destructive">
-          <ShieldAlert className="size-5" />
-        </div>
-        <h1 className="text-lg font-bold text-primary">Link Unavailable</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{msg}</p>
-      </Panel>
-    </main>
-  );
-}
+const TABS = ["overview", "rent", "agreements", "cleaning", "maintenance", "profile"];
 
-export default async function StudentPortalPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default async function StudentPortalPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const [{ token }, { tab }] = await Promise.all([params, searchParams]);
   const check = await inspectAccessToken(token, AccessSubjectType.STUDENT);
   if (check.state !== "valid" || !check.record.student) {
-    return <InvalidPortal state={check.state === "valid" ? "invalid" : check.state} />;
+    return <PortalUnavailable state={check.state === "valid" ? "invalid" : check.state} />;
   }
 
   const student = check.record.student;
   const [settings, allocation, financials, contracts, cleaningTasks, maintenance, notices, documents] = await Promise.all([
     getSettings(),
-    currentAllocation(student.id),
+    portalStay(student.id),
     studentPortalFinancials(student.id),
     studentContracts(student.id),
     studentCleaningTasks(student.id),
@@ -70,70 +56,64 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
   ]);
 
   const room = allocation?.bed.room;
-  const openCleaning = cleaningTasks.filter((t) => t.status !== "VERIFIED").length;
-  const pendingContracts = contracts.filter((c) => ["SENT", "VIEWED", "PARTIALLY_SIGNED"].includes(c.status));
+  const openCleaning = cleaningTasks.filter((t) => ["ASSIGNED", "MISSED"].includes(t.status) && !t.verifiedById).length;
+  const toSign = contracts.filter((c) => canSign(c, "STUDENT"));
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/fma-logo.svg" alt={settings.organizationName} className="size-9 rounded-lg" />
-            <div>
-              <p className="text-sm font-bold text-primary">{settings.organizationName}</p>
-              <p className="text-xs text-muted-foreground">Personal Student Portal · {student.name}</p>
-            </div>
-          </div>
-          <StatusBadge status={student.status} />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <PortalShell organization={settings.organizationName} title={`Hello, ${student.name.split(" ")[0]}`} badge={<StatusBadge status={student.status} />}>
+        {toSign.length > 0 && (
+          <Link href={`/student/${token}?tab=agreements`} className="bg-brand-gradient mb-4 flex items-center gap-3 rounded-2xl px-4 py-3.5 text-white shadow-coral">
+            <FileSignature className="size-6 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 text-sm">
+              <span className="block font-semibold">{toSign.length === 1 ? "An agreement needs your signature" : `${toSign.length} agreements need your signature`}</span>
+              <span className="block truncate">{toSign[0].title}</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0" aria-hidden />
+          </Link>
+        )}
         <KpiGrid>
           <Kpi
-            label="Monthly Rent"
+            icon={BedDouble}
+            label="Monthly rent"
             value={allocation?.agreement ? formatMoney(allocation.agreement.monthlyRent, allocation.agreement.currency) : "—"}
             hint={room ? `${room.property.name} · Room ${room.roomNumber}` : "No active allocation"}
           />
           <Kpi
-            label="Next Payment Due"
+            icon={CalendarClock}
+            label="Next payment due"
             value={financials.next ? formatDate(financials.next.dueDate) : "All clear"}
             hint={financials.next ? formatMoney(outstanding(financials.next), financials.next.currency) : undefined}
           />
           <Kpi
-            label="Outstanding Balance"
+            icon={CreditCard}
+            label="Outstanding balance"
             value={formatMoney(financials.outstanding, settings.currency)}
             tone={financials.outstanding > 0 ? "warning" : undefined}
           />
-          <Kpi
-            label="Action Items"
-            value={`${pendingContracts.length} Agreements · ${openCleaning} Cleaning`}
-            tone={pendingContracts.length > 0 ? "warning" : undefined}
-          />
+          <Kpi icon={Sparkles} label="Cleaning to do" value={openCleaning} tone={openCleaning > 0 ? "brand" : "success"} />
         </KpiGrid>
 
-        <Tabs defaultValue="overview" className="space-y-4">
-          <TabsList className="flex h-auto flex-wrap gap-1 bg-card p-1.5 border border-border rounded-xl">
-            <TabsTrigger value="overview">Accommodation & Check-in</TabsTrigger>
-            <TabsTrigger value="rent">Rent & Payments</TabsTrigger>
-            <TabsTrigger value="agreements">Agreements & Sign ({contracts.length})</TabsTrigger>
-            <TabsTrigger value="cleaning">Cleaning ({cleaningTasks.length})</TabsTrigger>
-            <TabsTrigger value="maintenance">Maintenance ({maintenance.length})</TabsTrigger>
-            <TabsTrigger value="profile">Personal Info</TabsTrigger>
+        <Tabs key={tab} defaultValue={TABS.includes(tab ?? "") ? tab : "overview"} className="gap-4">
+          <TabsList>
+            <TabsTrigger value="overview">Home</TabsTrigger>
+            <TabsTrigger value="rent">Rent</TabsTrigger>
+            <TabsTrigger value="agreements">Agreements</TabsTrigger>
+            <TabsTrigger value="cleaning">Cleaning</TabsTrigger>
+            <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
+            <TabsTrigger value="profile">My details</TabsTrigger>
           </TabsList>
 
           {/* 1. Overview & Check-in / Check-out */}
           <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
-            <Panel title="Assigned Accommodation">
+            <Panel title="Your room">
               {room && allocation ? (
                 <Facts
                   items={[
                     ["Property", room.property.name],
                     ["Address", `${room.property.addressLine1}, ${room.property.postcode} ${room.property.city}`],
-                    ["Room & Bed", `Room ${room.roomNumber} (${titleCase(room.type)}), ${allocation.bed.label}`],
-                    ["Stay Term", `${formatDate(allocation.startDate)} to ${formatDate(allocation.endDate)}`],
-                    ["Allocation Status", <StatusBadge key="st" status={allocation.status} />],
+                    ["Room and bed", `Room ${room.roomNumber} (${titleCase(room.type)}), ${allocation.bed.label}`],
+                    ["Your stay", `${formatDate(allocation.startDate)} to ${formatDate(allocation.endDate)}`],
+                    ["Status", <StatusBadge key="st" status={allocation.status} />],
                     ["Facilities", room.property.amenities.join(", ")],
                   ]}
                 />
@@ -142,19 +122,20 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
               )}
             </Panel>
 
-            <Panel title="Check-in & Check-out Information">
+            <Panel title="Check-in and check-out">
               {allocation?.checkIn ? (
                 <div className="space-y-4">
                   <Facts
                     items={[
-                      ["Check-in Date", formatDate(allocation.checkIn.checkInDate)],
-                      ["Room Condition", allocation.checkIn.roomCondition],
-                      ["Deposit Confirmed", allocation.checkIn.depositConfirmed ? "Yes" : "Pending"],
+                      ["Check-in date", formatDate(allocation.checkIn.checkInDate)],
+                      ["Room condition", allocation.checkIn.roomCondition],
+                      ["Deposit received", allocation.checkIn.depositConfirmed ? "Yes" : "Pending"],
                       ["Acknowledgement", allocation.checkIn.acknowledgedByStudent ? `Acknowledged ${formatDateTime(allocation.checkIn.acknowledgedAt)}` : "Pending your acknowledgement"],
                     ]}
                   />
-                  {!allocation.checkIn.acknowledgedByStudent && (
-                    <ActionForm action={acknowledgePortalCheckIn} submit="Acknowledge Check-in & Inventory">
+                  <InspectionDetails title="Inventory" items={allocation.checkIn.inventory} photos={allocation.checkIn.photos} token={token} />
+                  {!allocation.checkIn.acknowledgedByStudent && allocation.status !== "ENDED" && (
+                    <ActionForm action={acknowledgePortalCheckIn} submit="Confirm room and inventory">
                       <input type="hidden" name="token" value={token} />
                       <input type="hidden" name="checkInId" value={allocation.checkIn.id} />
                       <Field name="note" label="Optional note" placeholder="Everything looks good" />
@@ -162,11 +143,13 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                   )}
                   {allocation.checkOut && (
                     <div className="rounded-lg border border-border bg-muted p-3 text-sm">
-                      <p className="font-semibold text-primary">Check-out Recorded ({formatDate(allocation.checkOut.checkOutDate)})</p>
+                      <p className="font-semibold text-primary">Check-out recorded ({formatDate(allocation.checkOut.checkOutDate)})</p>
                       <p className="mt-1 text-muted-foreground">Inspection: {allocation.checkOut.roomInspection}</p>
                       <p className="mt-1 text-muted-foreground">
                         Deductions: {formatMoney(allocation.checkOut.depositDeductions, settings.currency)} · Refund: {formatMoney(allocation.checkOut.refundAmount, settings.currency)}
                       </p>
+                      {allocation.checkOut.damages && <p className="mt-1 text-muted-foreground">Damage: {allocation.checkOut.damages}</p>}
+                      <div className="mt-3"><InspectionDetails title="Inventory at check-out" items={allocation.checkOut.inventoryVerification} photos={allocation.checkOut.photos} token={token} /></div>
                     </div>
                   )}
                 </div>
@@ -192,7 +175,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
               )}
             </Panel>
 
-            <Panel title="Recent Updates" flush>
+            <Panel title="Recent updates" flush>
               {notices.length === 0 ? (
                 <EmptyState title="No notifications yet" />
               ) : (
@@ -211,41 +194,27 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
 
           {/* 2. Rent, Deposits & Payment History */}
           <TabsContent value="rent" className="grid gap-4">
-            <Panel title="Invoices & Due Dates" flush>
+            <Panel title="Invoices" flush>
               {financials.invoices.length === 0 ? (
                 <EmptyState title="No invoices issued yet" />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
-                        <th className="px-4 py-2.5">Invoice</th>
-                        <th className="px-4 py-2.5">Period</th>
-                        <th className="px-4 py-2.5">Due Date</th>
-                        <th className="px-4 py-2.5 text-right">Amount</th>
-                        <th className="px-4 py-2.5 text-right">Outstanding</th>
-                        <th className="px-4 py-2.5">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {financials.invoices.map((inv) => (
-                        <tr key={inv.id} className="border-b border-border last:border-0">
-                          <td className="px-4 py-2.5 font-medium text-primary">{inv.number}</td>
-                          <td className="px-4 py-2.5">{inv.description}</td>
-                          <td className="px-4 py-2.5">{formatDate(inv.dueDate)}</td>
-                          <td className="tabular px-4 py-2.5 text-right">{formatMoney(inv.amount, inv.currency)}</td>
-                          <td className="tabular px-4 py-2.5 text-right font-medium">{formatMoney(outstanding(inv), inv.currency)}</td>
-                          <td className="px-4 py-2.5"><StatusBadge status={inv.status} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <RecordTable
+                  rows={financials.invoices}
+                  rowKey={(inv) => inv.id}
+                  columns={[
+                    { key: "number", label: "Invoice", render: (inv) => <span className="font-medium text-primary">{inv.number}</span> },
+                    { key: "description", label: "For", render: (inv) => inv.description },
+                    { key: "due", label: "Due", render: (inv) => formatDate(inv.dueDate) },
+                    { key: "amount", label: "Amount", align: "right", render: (inv) => formatMoney(inv.amount, inv.currency) },
+                    { key: "outstanding", label: "Outstanding", align: "right", render: (inv) => formatMoney(outstanding(inv), inv.currency) },
+                    { key: "status", label: "Status", render: (inv) => <StatusBadge status={inv.status} /> },
+                  ]}
+                />
               )}
             </Panel>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <Panel title="Payment History & Receipts" flush>
+              <Panel title="Payments and receipts" flush>
                 {financials.payments.length === 0 ? (
                   <EmptyState title="No payments recorded yet" />
                 ) : (
@@ -265,7 +234,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                 )}
               </Panel>
 
-              <Panel title="Security Deposits" flush>
+              <Panel title="Security deposit" flush>
                 {financials.deposits.length === 0 ? (
                   <EmptyState title="No deposit records" />
                 ) : (
@@ -292,53 +261,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
             {contracts.length === 0 ? (
               <Panel><EmptyState title="No agreements yet" description="Your accommodation agreements will appear here when issued." /></Panel>
             ) : (
-              contracts.map((c) => {
-                const canSign = ["SENT", "VIEWED", "PARTIALLY_SIGNED"].includes(c.status);
-                const doc = c.documents[0];
-                return (
-                  <Panel
-                    key={c.id}
-                    title={c.title}
-                    description={`Reference: ${c.reference ?? c.agreement?.reference ?? c.id.slice(-8).toUpperCase()}`}
-                    actions={<StatusBadge status={c.status} />}
-                  >
-                    {doc && (
-                      <div className="mb-4 flex flex-wrap gap-4 text-sm">
-                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download?inline=1`} target="_blank" rel="noreferrer" className="font-medium text-brand-ink hover:underline">
-                          View PDF Document
-                        </a>
-                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download`} className="font-medium text-primary hover:underline">
-                          Download PDF (v{doc.currentVersion})
-                        </a>
-                      </div>
-                    )}
-                    {canSign ? (
-                      <div className="rounded-xl border border-brand/25 bg-secondary/20 p-4 space-y-3">
-                        <p className="text-sm font-semibold text-primary">Electronic Signature Verification Required</p>
-                        <p className="text-xs text-muted-foreground">
-                          Step 1: Request a 6-digit verification code sent to your registered email ({student.email}). Step 2: Type your full legal name and submit.
-                        </p>
-                        <PortalVerificationButton token={token} subjectType={AccessSubjectType.STUDENT} purpose={`SIGN_${c.id}`} />
-                        <ActionForm action={signStudentAgreement} submit="Verify & Sign Agreement" className="sm:grid-cols-2">
-                          <input type="hidden" name="token" value={token} />
-                          <input type="hidden" name="contractId" value={c.id} />
-                          <Field name="verificationCode" label="6-digit verification code" placeholder="123456" required />
-                          <Field name="signatureText" label="Full legal name (electronic signature)" defaultValue={student.name} required />
-                          <ConsentField name="agreeTerms" label="I have read and agree to the terms of this agreement." required />
-                        </ActionForm>
-                      </div>
-                    ) : (
-                      <Facts
-                        items={[
-                          ["Sent", formatDateTime(c.sentAt)],
-                          ["Signed", formatDateTime(c.signedAt)],
-                          ["Verification", c.signatures[0] ? `${c.signatures[0].verificationMethod} · SHA-256 recorded` : "—"],
-                        ]}
-                      />
-                    )}
-                  </Panel>
-                );
-              })
+              contracts.map((c) => <AgreementCard key={c.id} contract={c} party="STUDENT" token={token} name={student.name} email={student.email} action={signStudentAgreement} />)
             )}
           </TabsContent>
 
@@ -348,7 +271,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
               <Panel><EmptyState title="No cleaning schedules assigned" description="Assigned room and shared-area cleaning schedules will appear here." /></Panel>
             ) : (
               cleaningTasks.map((task) => {
-                const locked = task.status === "VERIFIED" || task.status === "MISSED";
+                const locked = task.status === "VERIFIED" || (task.status === "MISSED" && Boolean(task.verifiedById));
                 return (
                   <Panel
                     key={task.id}
@@ -357,11 +280,11 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                     actions={<StatusBadge status={task.status} />}
                   >
                     {task.instructions && <p className="mb-3 rounded-lg bg-muted p-3 text-sm">{task.instructions}</p>}
-                    {task.missedReason && <p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm text-destructive">Missed reason: {task.missedReason}</p>}
+                    {task.missedReason && <p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm text-destructive">Marked as missed: {task.missedReason}</p>}
                     {task.verificationNote && <p className="mb-3 rounded-lg bg-success-soft p-3 text-sm text-success">Manager note: {task.verificationNote}</p>}
 
                     <div className="mb-4">
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cleaning Checklist</p>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Checklist</p>
                       <ul className="divide-y divide-border rounded-lg border border-border">
                         {task.checklist.map((item) => (
                           <li key={item.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
@@ -396,14 +319,14 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
 
                     {!locked && (
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <ActionForm action={uploadPortalCleaningPhoto} submit="Upload Photo" reset>
+                        <ActionForm action={uploadPortalCleaningPhoto} submit="Add photo" reset>
                           <input type="hidden" name="token" value={token} />
                           <input type="hidden" name="taskId" value={task.id} />
                           <Field name="stage" label="Stage" options={[{ value: "AFTER", label: "After cleaning" }, { value: "BEFORE", label: "Before cleaning" }]} />
                           <Field name="file" label="Photo" type="file" accept="image/png,image/jpeg,image/webp" required />
                         </ActionForm>
                         {task.status !== "COMPLETED" && (
-                          <ActionForm action={completePortalCleaning} submit="Mark Cleaning Completed">
+                          <ActionForm action={completePortalCleaning} submit="Mark as done">
                             <input type="hidden" name="token" value={token} />
                             <input type="hidden" name="taskId" value={task.id} />
                             <Field name="note" label="Completion notes" rows={2} />
@@ -419,9 +342,9 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
 
           {/* 5. Maintenance Requests */}
           <TabsContent value="maintenance" className="grid gap-4 lg:grid-cols-3">
-            <Panel title="Report Maintenance Issue" className="lg:col-span-1">
+            <Panel title="Report a problem" className="lg:col-span-1">
               {allocation ? (
-                <ActionForm action={submitPortalMaintenance} submit="Submit Request" reset>
+                <ActionForm action={submitPortalMaintenance} submit="Send request" reset>
                   <input type="hidden" name="token" value={token} />
                   <Field name="category" label="Issue category" options={enumOptions(MaintenanceCategory, titleCase)} required />
                   <Field name="priority" label="Priority" options={enumOptions(MaintenancePriority, titleCase)} defaultValue="MEDIUM" required />
@@ -434,7 +357,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
               )}
             </Panel>
 
-            <Panel title="My Maintenance Requests" className="lg:col-span-2" flush>
+            <Panel title="My requests" className="lg:col-span-2" flush>
               {maintenance.length === 0 ? (
                 <EmptyState title="No maintenance requests yet" />
               ) : (
@@ -468,13 +391,13 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
 
           {/* 6. Update Permitted Personal Information */}
           <TabsContent value="profile">
-            <Panel title="Update Personal Information" description="Requires email verification before saving changes.">
+            <Panel title="My details" description="To protect your account we email you a code before saving changes.">
               <div className="mb-4">
                 <PortalVerificationButton token={token} subjectType={AccessSubjectType.STUDENT} purpose="UPDATE_PROFILE" />
               </div>
-              <ActionForm action={updateStudentPortalProfile} submit="Verify & Save Changes" className="sm:grid-cols-2">
+              <ActionForm action={updateStudentPortalProfile} submit="Save changes" className="sm:grid-cols-2">
                 <input type="hidden" name="token" value={token} />
-                <Field name="verificationCode" label="6-digit verification code" placeholder="123456" required />
+                <Field name="verificationCode" label="6-digit code" inputMode="numeric" placeholder="123456" required />
                 <Field name="phone" label="Phone number" defaultValue={student.phone} />
                 <Field name="dateOfBirth" label="Date of birth" type="date" defaultValue={student.dateOfBirth ? isoDate(new Date(student.dateOfBirth)) : ""} />
                 <Field name="nationality" label="Nationality" defaultValue={student.nationality} />
@@ -487,12 +410,11 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                 <Field name="emergencyName" label="Emergency contact name" defaultValue={student.emergencyName} />
                 <Field name="emergencyPhone" label="Emergency contact phone" defaultValue={student.emergencyPhone} />
                 <Field name="emergencyRelation" label="Relationship" defaultValue={student.emergencyRelation} />
-                <CheckField name="whatsappOptIn" label="Receive WhatsApp updates" defaultChecked={student.whatsappOptIn} />
+                <CheckField name="whatsappOptIn" label="Send me WhatsApp messages" hint="Reminders about rent, cleaning and your stay. You can stop at any time here or by replying STOP." defaultChecked={student.whatsappOptIn} />
               </ActionForm>
             </Panel>
           </TabsContent>
         </Tabs>
-      </main>
-    </div>
+    </PortalShell>
   );
 }

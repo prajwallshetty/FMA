@@ -60,7 +60,7 @@ export default async function UsersPage({ params, searchParams }: AreaProps) {
               render: (u) => u.id !== actor.userId && (
                 <details className="relative">
                   <summary className="cursor-pointer text-xs text-brand-ink">Manage</summary>
-                  <div className="absolute right-0 z-10 mt-1 grid w-72 gap-3 rounded-md border border-border bg-card p-3 text-left shadow-md">
+                  <div className="mt-2 ml-auto grid w-72 max-w-full whitespace-normal gap-3 rounded-md border border-border bg-card p-3 text-left shadow-md">
                     <ActionForm action={setRole} submit="Change role">
                       <input type="hidden" name="id" value={u.id} />
                       <Field name="role" label="Role" options={roles} defaultValue={u.roles[0]?.role.name} />

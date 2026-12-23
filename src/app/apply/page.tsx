@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
-import { ActionForm, Field } from "@/components/forms/form";
+import { Logo } from "@/components/brand/logo";
+import { ActionForm, ConsentField, Field } from "@/components/forms/form";
 import { Panel } from "@/components/layout/page";
 import { enumOptions } from "@/components/tables/data-table";
 import { titleCase } from "@/lib/format";
@@ -30,16 +31,9 @@ export default async function PublicApplicationPage({
     <main className="min-h-screen bg-background px-4 py-10">
       <div className="mx-auto max-w-3xl">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/fma-logo.svg" alt={settings.organizationName} className="size-10 rounded-xl shadow-sm" />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-primary">{settings.organizationName}</h1>
-              <p className="text-xs text-muted-foreground">Student Accommodation Application Form</p>
-            </div>
-          </div>
+          <Logo />
           <Link href="/login" className="text-xs font-medium text-brand-ink hover:underline">
-            Admin / Manager Sign in
+            Staff sign in
           </Link>
         </div>
 
@@ -48,7 +42,7 @@ export default async function PublicApplicationPage({
             <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-success-soft text-success">
               <CheckCircle2 className="size-6" />
             </div>
-            <h2 className="text-lg font-bold text-primary">Application Submitted</h2>
+            <h1 className="font-heading text-lg font-bold text-primary">Application received</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               Thank you for applying with {settings.organizationName}. Your reference number is{" "}
               <span className="font-mono font-semibold text-primary">{submitted}</span>.
@@ -58,11 +52,13 @@ export default async function PublicApplicationPage({
             </p>
           </Panel>
         ) : (
+          <>
+          <h1 className="mb-4 font-heading text-2xl font-extrabold tracking-tight text-primary sm:text-3xl">Apply for student accommodation</h1>
           <Panel
-            title="Apply for Student Accommodation"
-            description="Complete the details below. No account registration is required—you will receive a personal secure link when your application is processed."
+            title="Your details"
+            description="No account needed. Once we have looked at your application, we email you a personal secure link."
           >
-            <ActionForm action={submitPublicApplication} submit="Submit Application" className="sm:grid-cols-2">
+            <ActionForm action={submitPublicApplication} submit="Send application" className="sm:grid-cols-2">
               {on("name") && <Field name="name" label={fields.get("name")?.label ?? "Full name"} required={req("name")} />}
               {on("email") && <Field name="email" label={fields.get("email")?.label ?? "Email"} type="email" required={req("email")} />}
               {on("phone") && <Field name="phone" label={fields.get("phone")?.label ?? "Phone number"} required={req("phone")} />}
@@ -122,9 +118,15 @@ export default async function PublicApplicationPage({
                   className="sm:col-span-2"
                 />
               )}
+              {on("phone") && (
+                <div className="sm:col-span-2">
+                  <ConsentField name="whatsappOptIn" label="Send me updates about my application and stay by WhatsApp. This is optional and I can stop it at any time." />
+                </div>
+              )}
               {on("message") && <Field name="message" label={fields.get("message")?.label ?? "Additional notes"} rows={3} required={req("message")} className="sm:col-span-2" />}
             </ActionForm>
           </Panel>
+          </>
         )}
       </div>
     </main>

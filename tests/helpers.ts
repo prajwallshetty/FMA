@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { loadActor } from "@/lib/auth/actor";
 import { db } from "@/lib/database/client";
 import { dateOnly, startOfMonth, todayIn, addMonths, isoDate } from "@/lib/format";
-import { generateAccessLink } from "@/modules/access/service";
+import { generateAccessLink, sendPortalVerificationCode } from "@/modules/access/service";
+import { portalSignContract } from "@/modules/contracts/service";
 import type { Actor } from "@/lib/permissions/actor";
 import type { AccessSubjectType, RoleName } from "@/generated/prisma/enums";
 
@@ -48,6 +49,7 @@ const TABLES = [
   "Property",
   "PortalVerification",
   "AccessToken",
+  "StudentNote",
   "Landlord",
   "Student",
   "Invitation",
@@ -151,5 +153,15 @@ export async function approvedApplication(studentId: string, propertyId: string)
   const { startDate, endDate } = term();
   return db.studentApplication.create({
     data: { studentId, propertyId, status: "APPROVED", moveInDate: startDate, moveOutDate: endDate, submittedAt: new Date(), decidedAt: new Date() },
+  });
+}
+
+/** Signs a sent agreement as one party through the real portal steps: link, emailed code, signature. */
+export async function signAs(actor: Actor, party: "STUDENT" | "LANDLORD", person: { id: string; name: string; email: string }, contractId: string) {
+  const link = await generateAccessLink(actor, { subjectType: party, subjectId: person.id, sendEmail: false });
+  const { previewCode } = await sendPortalVerificationCode(link.path.split("/").pop()!, party, `SIGN_${contractId}`, "1.1.1.1");
+  return portalSignContract({
+    contractId, accessTokenId: link.id, signerType: party, subjectId: person.id, signerName: person.name, signerEmail: person.email,
+    signatureText: person.name, verificationCode: previewCode!, ipAddress: "1.1.1.1", userAgent: "vitest",
   });
 }

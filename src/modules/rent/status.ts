@@ -1,4 +1,4 @@
-import type { InvoiceStatus } from "@/generated/prisma/enums";
+import type { DepositStatus, InvoiceStatus } from "@/generated/prisma/enums";
 
 export type InvoiceFacts = {
   amount: number;
@@ -38,3 +38,13 @@ export function dueDateFor(periodStart: Date, dueDay: number, agreementStart: Da
   const due = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), dueDay));
   return due < agreementStart ? agreementStart : due;
 }
+
+/** How a deposit ends once the deductions from the money actually held are known. */
+export function depositOutcome(held: number, deductions: number): DepositStatus {
+  if (held === 0) return "NOT_COLLECTED";
+  if (deductions === 0) return "REFUNDED";
+  return deductions >= held ? "FORFEITED" : "PARTIALLY_REFUNDED";
+}
+
+/** What a payment is worth after any refund. */
+export const netPaid = (payment: { amount: number; refundedAmount: number }) => payment.amount - payment.refundedAmount;

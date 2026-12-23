@@ -9,9 +9,7 @@ import { toggleRule } from "@/modules/messaging/actions";
 export function RuleToggle({ id, name, enabled, disabled }: { id: string; name: string; enabled: boolean; disabled?: boolean }) {
   const [on, setOn] = useState(enabled);
   const [pending, start] = useTransition();
-  // The toggle sits inside a <summary>; clicking it must not expand the rule.
   return (
-    <span onClick={(e) => e.stopPropagation()}>
     <Switch
       checked={on}
       disabled={disabled || pending}
@@ -27,6 +25,5 @@ export function RuleToggle({ id, name, enabled, disabled }: { id: string; name: 
         });
       }}
     />
-    </span>
   );
 }

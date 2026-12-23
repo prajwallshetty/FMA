@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ActionButton, ActionForm, Field } from "@/components/forms/form";
 import { EmptyState, PageHeader, Panel } from "@/components/layout/page";
 import { DocumentsPanel } from "@/components/layout/shared-lists";
-import { enumOptions } from "@/components/tables/data-table";
+import { enumOptions, RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
@@ -61,37 +61,17 @@ export default async function DocumentsPage({ params, searchParams }: AreaProps)
             {contracts.rows.length === 0 ? (
               <EmptyState title="No agreements yet" />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
-                      <th className="px-4 py-2.5">Reference</th>
-                      <th className="px-4 py-2.5">Title & Type</th>
-                      <th className="px-4 py-2.5">Recipient</th>
-                      <th className="px-4 py-2.5">Sent</th>
-                      <th className="px-4 py-2.5">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {contracts.rows.map((c) => (
-                      <tr key={c.id} className="border-b border-border last:border-0">
-                        <td className="px-4 py-2.5">
-                          <Link href={`${base}/contracts/${c.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">
-                            {c.reference ?? c.agreement?.reference ?? c.id.slice(-8).toUpperCase()}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <span className="font-medium">{c.title}</span>
-                          <span className="block text-xs text-muted-foreground">{titleCase(c.type)}</span>
-                        </td>
-                        <td className="px-4 py-2.5">{c.student?.name ?? c.landlord?.contactName ?? "—"}</td>
-                        <td className="px-4 py-2.5">{formatDate(c.sentAt)}</td>
-                        <td className="px-4 py-2.5"><StatusBadge status={c.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <RecordTable
+                rows={contracts.rows}
+                rowKey={(c) => c.id}
+                columns={[
+                  { key: "reference", label: "Reference", render: (c) => <Link href={`${base}/contracts/${c.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">{c.reference ?? c.agreement?.reference ?? c.id.slice(-8).toUpperCase()}</Link> },
+                  { key: "title", label: "Title and type", render: (c) => <><span className="font-medium">{c.title}</span><span className="block text-xs text-muted-foreground">{titleCase(c.type)}</span></> },
+                  { key: "recipient", label: "Recipient", render: (c) => c.student?.name ?? c.landlord?.contactName ?? "—" },
+                  { key: "sent", label: "Sent", render: (c) => formatDate(c.sentAt) },
+                  { key: "status", label: "Status", render: (c) => <StatusBadge status={c.status} /> },
+                ]}
+              />
             )}
           </Panel>
         </TabsContent>

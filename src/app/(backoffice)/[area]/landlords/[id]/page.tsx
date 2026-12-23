@@ -3,14 +3,15 @@ import Link from "next/link";
 import { ActionButton, ActionForm } from "@/components/forms/form";
 import { LandlordFields } from "@/components/forms/landlord-fields";
 import { AccessLinkPanel } from "@/components/layout/access-link-panel";
-import { EmptyState, Facts, LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { EmptyState, Facts, LinkButton, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { load } from "@/lib/load";
 import { can } from "@/lib/permissions/actor";
 import { archiveLandlord, updateLandlord } from "@/modules/landlords/actions";
 import { getLandlord } from "@/modules/landlords/service";
+import { outstanding } from "@/modules/rent/status";
 import { AccessSubjectType } from "@/generated/prisma/enums";
 
 export const metadata: Metadata = { title: "Landlord" };
@@ -22,6 +23,9 @@ export default async function LandlordPage({ params }: RecordProps) {
   const write = can(actor, "landlords.write");
   const totalBilled = l.properties.reduce((s, p) => s + p.invoices.reduce((is, i) => is + i.amount, 0), 0);
   const totalCollected = l.properties.reduce((s, p) => s + p.invoices.reduce((is, i) => is + i.amountPaid, 0), 0);
+
+  const outstandingRent = l.properties.reduce((s, p) => s + p.invoices.filter((i) => i.status !== "REFUNDED").reduce((is, i) => is + outstanding(i), 0), 0);
+  const maintenance = l.properties.flatMap((p) => p.maintenance.map((m) => ({ ...m, property: p.name }))).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10);
 
   return (
     <>
@@ -64,6 +68,7 @@ export default async function LandlordPage({ params }: RecordProps) {
                 ["BIC / Routing", l.bankBic],
                 ["Total billed (properties)", formatMoney(totalBilled)],
                 ["Total collected (properties)", formatMoney(totalCollected)],
+                ["Outstanding (properties)", formatMoney(outstandingRent)],
               ]}
             />
             {l.paymentNotes && <p className="mt-3 text-xs text-muted-foreground">{l.paymentNotes}</p>}
@@ -97,6 +102,18 @@ export default async function LandlordPage({ params }: RecordProps) {
                   </Link>
                   <StatusBadge status={c.status} />
                 </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Recent maintenance" flush>
+          {maintenance.length === 0 ? (
+            <EmptyState title="No maintenance requests" />
+          ) : (
+            <ul>
+              {maintenance.map((m) => (
+                <li key={m.id}><ListRow href={`${base}/maintenance/${m.id}`} title={m.title} meta={`${m.property} · ${formatDate(m.createdAt)}`} trailing={<StatusBadge status={m.status} />} /></li>
               ))}
             </ul>
           )}

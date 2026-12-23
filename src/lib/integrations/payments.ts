@@ -29,7 +29,8 @@ export interface PaymentGateway {
   key: "STRIPE" | "SANDBOX";
   createCheckout(input: CheckoutInput): Promise<{ providerRef: string; url: string }>;
   parseWebhook(rawBody: string, headers: Headers): Promise<PaymentEvent>;
-  refund(providerRef: string, amount: number): Promise<void>;
+  /** `key` names this refund, so a retry is not paid twice and a second partial refund is not mistaken for the first. */
+  refund(providerRef: string, amount: number, key: string): Promise<void>;
 }
 
 const stripeClient = () => new Stripe(requireEnv("STRIPE_SECRET_KEY"), { maxNetworkRetries: 3, timeout: 10_000 });
@@ -89,12 +90,12 @@ const stripeGateway: PaymentGateway = {
         return { ...base, outcome: "ignored" };
     }
   },
-  async refund(providerRef, amount) {
+  async refund(providerRef, amount, key) {
     const stripe = stripeClient();
     const session = await stripe.checkout.sessions.retrieve(providerRef);
     const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     if (!paymentIntent) throw new ProviderError("stripe", "session has no payment intent");
-    await stripe.refunds.create({ payment_intent: paymentIntent, amount }, { idempotencyKey: `refund-${providerRef}` });
+    await stripe.refunds.create({ payment_intent: paymentIntent, amount }, { idempotencyKey: `refund-${key}` });
   },
 };
 

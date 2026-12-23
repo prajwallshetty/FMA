@@ -1,129 +1,159 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ActionForm, CheckField, Field } from "@/components/forms/form";
-import { EmptyState, PageHeader, Panel } from "@/components/layout/page";
+import { InventoryField } from "@/components/forms/inventory-field";
+import { EmptyState, Facts, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { PhotoGrid } from "@/components/layout/shared-lists";
 import { enumOptions } from "@/components/tables/data-table";
+import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
-import { formatDate, formatMoney, isoDate, titleCase } from "@/lib/format";
+import { formatDate, formatMoney, isoDate, titleCase, todayIn } from "@/lib/format";
+import { getSettings } from "@/lib/settings";
 import { submitCheckIn, submitCheckOut } from "@/modules/checkin/actions";
-import { listCheckInsAndOuts } from "@/modules/checkin/service";
+import { listCheckInsAndOuts, type InventoryItem } from "@/modules/checkin/service";
 
-export const metadata: Metadata = { title: "Check-in / Check-out" };
+export const metadata: Metadata = { title: "Check-in and check-out" };
 
-export default async function CheckInOutPage({ params }: AreaProps) {
-  const { actor } = await backOffice(params);
-  const { checkIns, checkOuts, readyForCheckIn, readyForCheckOut } = await listCheckInsAndOuts(actor);
-  const today = isoDate(new Date());
+const STANDARD_INVENTORY: InventoryItem[] = [
+  { item: "Bed and mattress", condition: "Good", quantity: 1 },
+  { item: "Desk and chair", condition: "Good", quantity: 1 },
+  { item: "Wardrobe", condition: "Good", quantity: 1 },
+  { item: "Room keys", condition: "Good", quantity: 2 },
+];
+const PHOTO_TYPES = "image/png,image/jpeg,image/webp";
+const TABS = ["checkin", "checkout", "history"];
+
+export default async function CheckInOutPage({ params, searchParams }: AreaProps) {
+  const { actor, base } = await backOffice(params);
+  const [{ checkIns, checkOuts, readyForCheckIn, readyForCheckOut }, settings, query] = await Promise.all([listCheckInsAndOuts(actor), getSettings(), searchParams]);
+  const today = isoDate(todayIn(settings.timeZone));
+  const money = (amount: number) => formatMoney(amount, settings.currency);
+  const tab = typeof query.tab === "string" && TABS.includes(query.tab) ? query.tab : "checkin";
+  const arriving = readyForCheckIn.find((a) => a.id === query.stay);
+  const leaving = readyForCheckOut.find((a) => a.id === query.stay);
+  const place = (a: { bed: { label: string; room: { roomNumber: string; property: { name: string } } } }) => `${a.bed.room.property.name}, Room ${a.bed.room.roomNumber} (${a.bed.label})`;
+  const link = (which: string, stay?: string) => `${base}/check-in-out?tab=${which}${stay ? `&stay=${stay}` : ""}`;
+
+  const signed = arriving?.agreement?.contracts[0]?.status === "SIGNED";
+  const incoming = arriving?.agreement?.deposit;
+  const deposit = leaving?.agreement?.deposit;
+  const held = deposit && ["PENDING", "HELD"].includes(deposit.status) ? deposit.amountPaid : 0;
+  const settled = Boolean(deposit && !["PENDING", "HELD"].includes(deposit.status));
+  // Older records were saved without a quantity.
+  const checkInInventory = ((leaving?.checkIn?.inventory ?? []) as (Omit<InventoryItem, "quantity"> & { quantity?: number })[]).map((i) => ({ ...i, quantity: i.quantity ?? 1 }));
 
   return (
     <>
-      <PageHeader
-        title="Check-in & Check-out"
-        description="Manage student move-ins, inventory inspections, checkout damages, cleaning verification, deposit settlements and automatic room availability."
-      />
-      <Tabs defaultValue="checkin" className="space-y-4">
+      <PageHeader title="Check-in and check-out" description="Hand over rooms, inspect them when students leave, and settle deposits." />
+      <Tabs key={`${tab}-${arriving?.id ?? leaving?.id ?? ""}`} defaultValue={tab} className="gap-4">
         <TabsList>
-          <TabsTrigger value="checkin">Check-in ({readyForCheckIn.length} pending)</TabsTrigger>
-          <TabsTrigger value="checkout">Check-out ({readyForCheckOut.length} active)</TabsTrigger>
-          <TabsTrigger value="history">Inspection History ({checkIns.length + checkOuts.length})</TabsTrigger>
+          <TabsTrigger value="checkin">Check-in ({readyForCheckIn.length})</TabsTrigger>
+          <TabsTrigger value="checkout">Check-out ({readyForCheckOut.length})</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="checkin" className="grid gap-4">
-          <Panel title="Record Student Check-in" description="Verify signed documents, deposit, room condition, inventory and inspection photos.">
-            {readyForCheckIn.length === 0 ? (
-              <EmptyState title="No allocations awaiting check-in" description="Allocate a room to a student first." />
-            ) : (
-              <ActionForm action={submitCheckIn} submit="Complete Check-in" className="sm:grid-cols-2">
-                <Field
-                  name="allocationId"
-                  label="Student & Room Allocation"
-                  required
-                  emptyOption="Choose allocation"
-                  options={readyForCheckIn.map((a) => ({
-                    value: a.id,
-                    label: `${a.student.name} · ${a.bed.room.property.name}, Room ${a.bed.room.roomNumber} (${a.bed.label})`,
-                  }))}
-                  className="sm:col-span-2"
+          {arriving && tab === "checkin" ? (
+            <Panel title={`Check in ${arriving.student.name}`} description={place(arriving)} actions={<Link href={link("checkin")} className={buttonVariants({ variant: "outline", size: "sm" })}>Choose another stay</Link>}>
+              <div className="mb-5 rounded-2xl bg-muted p-4">
+                <Facts
+                  items={[
+                    ["Agreement", <StatusBadge key="a" status={arriving.agreement?.contracts[0]?.status ?? "DRAFT"} />],
+                    ["Deposit", incoming ? <span key="d" className="flex flex-wrap items-center gap-2">{money(incoming.amount)} <StatusBadge status={incoming.status} /></span> : "No deposit"],
+                  ]}
                 />
-                <Field name="checkInDate" label="Check-in Date" type="date" defaultValue={today} required />
-                <Field name="file" label="Room condition photo (optional)" type="file" accept="image/png,image/jpeg,image/webp" />
-                <Field name="roomCondition" label="Room Condition" placeholder="Clean, freshly painted, all fixtures working" rows={2} required className="sm:col-span-2" />
-                <Field
-                  name="inventoryText"
-                  label="Inventory Checklist (one item per line: Item | Condition | Qty)"
-                  rows={4}
-                  defaultValue={"Bed & Mattress | Good | 1\nDesk & Chair | Good | 1\nWardrobe | Good | 1\nRoom Keys | Issued | 2"}
-                  className="sm:col-span-2"
-                />
-                <CheckField name="depositConfirmed" label="Security deposit confirmed / received" defaultChecked />
-                <CheckField name="signedDocsVerified" label="Signed accommodation agreement verified" defaultChecked />
-                <Field name="notes" label="Additional Notes" rows={2} className="sm:col-span-2" />
+                {!signed && <p className="mt-3 text-sm text-warning">Not everyone has signed the agreement yet. You can still record the arrival, but the agreement cannot be marked as checked.</p>}
+              </div>
+              <ActionForm action={submitCheckIn} submit="Complete check-in" className="sm:grid-cols-2">
+                <input type="hidden" name="allocationId" value={arriving.id} />
+                <Field name="checkInDate" label="Check-in date" type="date" defaultValue={today} required />
+                <Field name="photos" label="Room photos" type="file" accept={PHOTO_TYPES} multiple hint="Up to 8 photos, 4 MB in total." />
+                <Field name="roomCondition" label="Room condition" placeholder="Clean, freshly painted, everything works" rows={2} required className="sm:col-span-2" />
+                <InventoryField name="inventory" label="Inventory" items={STANDARD_INVENTORY} conditions={["New", "Good", "Used", "Damaged", "Missing"]} />
+                {signed && <CheckField name="signedDocsVerified" label="I have checked the signed agreement" />}
+                {incoming?.status === "PENDING" && <CheckField name="depositConfirmed" label={`Deposit of ${money(incoming.amount - incoming.amountPaid)} received`} hint="Records the deposit as paid in full." />}
+                {incoming?.status === "HELD" && <input type="hidden" name="depositConfirmed" value="on" />}
+                <Field name="notes" label="Notes" rows={2} className="sm:col-span-2" />
               </ActionForm>
-            )}
-          </Panel>
+            </Panel>
+          ) : (
+            <Panel title="Waiting for check-in" flush>
+              {readyForCheckIn.length === 0 ? (
+                <EmptyState title="Nobody is waiting to check in" description="Students appear here once a room is allocated to them." />
+              ) : (
+                <ul>
+                  {readyForCheckIn.map((a) => (
+                    <li key={a.id}>
+                      <ListRow title={a.student.name} meta={`${place(a)} · from ${formatDate(a.startDate)}`} trailing={<Link href={link("checkin", a.id)} className={buttonVariants({ size: "sm" })} aria-label={`Check in ${a.student.name}`}>Check in</Link>} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
         </TabsContent>
 
         <TabsContent value="checkout" className="grid gap-4">
-          <Panel title="Record Check-out & Deposit Settlement" description="Completing checkout inspection automatically closes the allocation and updates room availability.">
-            {readyForCheckOut.length === 0 ? (
-              <EmptyState title="No active stays awaiting check-out" />
-            ) : (
-              <ActionForm action={submitCheckOut} submit="Complete Check-out & Settle Deposit" className="sm:grid-cols-2">
-                <Field
-                  name="allocationId"
-                  label="Active Stay"
-                  required
-                  emptyOption="Choose active stay"
-                  options={readyForCheckOut.map((a) => ({
-                    value: a.id,
-                    label: `${a.student.name} · ${a.bed.room.property.name}, Room ${a.bed.room.roomNumber} (Deposit: ${formatMoney(a.agreement?.depositAmount ?? 0)})`,
-                  }))}
-                  className="sm:col-span-2"
+          {leaving && tab === "checkout" ? (
+            <Panel title={`Check out ${leaving.student.name}`} description={place(leaving)} actions={<Link href={link("checkout")} className={buttonVariants({ variant: "outline", size: "sm" })}>Choose another stay</Link>}>
+              <div className="mb-5 rounded-2xl bg-muted p-4">
+                <Facts
+                  items={[
+                    ["Stay", `${formatDate(leaving.startDate)} – ${formatDate(leaving.endDate)}`],
+                    ["Deposit held", settled ? <span key="d" className="flex flex-wrap items-center gap-2">Already settled <StatusBadge status={deposit!.status} /></span> : money(held)],
+                  ]}
                 />
-                <Field name="checkOutDate" label="Check-out Date" type="date" defaultValue={today} required />
-                <Field
-                  name="roomStatusAfter"
-                  label="Room Availability After Inspection"
-                  options={enumOptions({ AVAILABLE: "AVAILABLE", MAINTENANCE: "MAINTENANCE", UNAVAILABLE: "UNAVAILABLE" }, titleCase)}
-                  defaultValue="AVAILABLE"
-                  required
-                />
-                <Field name="roomInspection" label="Room Inspection Summary" rows={2} required className="sm:col-span-2" />
-                <Field
-                  name="inventoryText"
-                  label="Inventory Verification (Item | Condition | Qty)"
-                  rows={3}
-                  defaultValue={"Bed & Mattress | Checked | 1\nDesk & Chair | Checked | 1\nRoom Keys | Returned | 2"}
-                  className="sm:col-span-2"
-                />
-                <Field name="damages" label="Damages Found (if any)" rows={2} className="sm:col-span-2" />
-                <Field name="damageCost" label="Damage Cost" defaultValue="0.00" />
-                <Field name="depositDeductions" label="Total Deposit Deductions" defaultValue="0.00" />
-                <CheckField name="cleaningVerified" label="Checkout cleaning verified satisfactory" defaultChecked />
-                <Field name="file" label="Inspection photo (optional)" type="file" accept="image/png,image/jpeg,image/webp" />
-                <Field name="cleaningNotes" label="Cleaning Verification Notes" rows={2} />
-                <Field name="settlementNotes" label="Refund / Settlement Notes" rows={2} />
+              </div>
+              <ActionForm action={submitCheckOut} submit="Complete check-out" className="sm:grid-cols-2">
+                <input type="hidden" name="allocationId" value={leaving.id} />
+                <Field name="checkOutDate" label="Check-out date" type="date" defaultValue={today} required />
+                <Field name="roomStatusAfter" label="Room afterwards" options={enumOptions({ AVAILABLE: "AVAILABLE", MAINTENANCE: "MAINTENANCE", UNAVAILABLE: "UNAVAILABLE" }, titleCase)} defaultValue="AVAILABLE" required />
+                <Field name="roomInspection" label="Room inspection" rows={2} required className="sm:col-span-2" />
+                <InventoryField name="inventory" label="Inventory" items={checkInInventory.length > 0 ? checkInInventory : STANDARD_INVENTORY} conditions={["Returned in order", "Worn", "Damaged", "Missing"]} compare={checkInInventory.length > 0} />
+                <Field name="photos" label="Inspection photos" type="file" accept={PHOTO_TYPES} multiple hint="Up to 8 photos, 4 MB in total." className="sm:col-span-2" />
+                <CheckField name="cleaningVerified" label="The room was left clean" />
+                <Field name="cleaningNotes" label="Cleaning notes" />
+                <Field name="damages" label="Damage found" rows={2} className="sm:col-span-2" />
+                <Field name="damageCost" label={`Cost of the damage (${settings.currency})`} inputMode="decimal" defaultValue="0.00" />
+                {held > 0 && <Field name="depositDeductions" label={`Keep from the deposit (${settings.currency})`} inputMode="decimal" defaultValue="0.00" hint={`Up to ${money(held)}. The rest is refunded.`} />}
+                <CheckField name="invoiceRemainder" label="Invoice damage the deposit does not cover" hint="Creates an invoice for the student, due in 14 days." />
+                {held > 0 && <Field name="refundReference" label="Refund reference" hint="For example the bank transfer reference." />}
+                <Field name="settlementNotes" label="Settlement notes" rows={2} className="sm:col-span-2" />
               </ActionForm>
-            )}
-          </Panel>
+            </Panel>
+          ) : (
+            <Panel title="Current stays" flush>
+              {readyForCheckOut.length === 0 ? (
+                <EmptyState title="No stays to check out" />
+              ) : (
+                <ul>
+                  {readyForCheckOut.map((a) => (
+                    <li key={a.id}>
+                      <ListRow title={a.student.name} meta={`${place(a)} · ${a.status === "ENDED" ? "ended" : "until"} ${formatDate(a.endDate)}`} trailing={<Link href={link("checkout", a.id)} className={buttonVariants({ size: "sm", variant: a.status === "ENDED" ? "default" : "outline" })} aria-label={`Check out ${a.student.name}`}>Check out</Link>} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
         </TabsContent>
 
-        <TabsContent value="history" className="grid gap-4 lg:grid-cols-2">
-          <Panel title="Completed Check-ins" flush>
+        <TabsContent value="history" className="grid items-start gap-4 lg:grid-cols-2">
+          <Panel title="Check-ins" flush>
             {checkIns.length === 0 ? (
-              <EmptyState title="No check-ins recorded yet" />
+              <EmptyState title="No check-ins yet" />
             ) : (
               <ul className="divide-y divide-border">
                 {checkIns.map((ci) => (
-                  <li key={ci.id} className="p-4 space-y-2 text-sm">
+                  <li key={ci.id} className="space-y-2 p-4 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-primary">{ci.student.name}</span>
-                      <StatusBadge status={ci.acknowledgedByStudent ? "VERIFIED" : "PENDING"} label={ci.acknowledgedByStudent ? "Acknowledged" : "Awaiting Ack"} />
+                      <Link href={`${base}/students/${ci.student.id}`} className="font-semibold text-primary hover:text-brand-ink">{ci.student.name}</Link>
+                      <StatusBadge status={ci.acknowledgedByStudent ? "VERIFIED" : "PENDING"} label={ci.acknowledgedByStudent ? "Confirmed by student" : "Waiting for student"} />
                     </div>
                     <p className="text-xs text-muted-foreground">{ci.property.name}, Room {ci.room.roomNumber} ({ci.bed.label}) · {formatDate(ci.checkInDate)}</p>
-                    <p className="text-xs">{ci.roomCondition}</p>
+                    <p>{ci.roomCondition}</p>
                     {ci.photos.length > 0 && <PhotoGrid kind="inspection" photos={ci.photos.map((p) => ({ id: p.id, label: p.caption ?? "Check-in" }))} />}
                   </li>
                 ))}
@@ -131,22 +161,21 @@ export default async function CheckInOutPage({ params }: AreaProps) {
             )}
           </Panel>
 
-          <Panel title="Completed Check-outs" flush>
+          <Panel title="Check-outs" flush>
             {checkOuts.length === 0 ? (
-              <EmptyState title="No check-outs recorded yet" />
+              <EmptyState title="No check-outs yet" />
             ) : (
               <ul className="divide-y divide-border">
                 {checkOuts.map((co) => (
-                  <li key={co.id} className="p-4 space-y-2 text-sm">
+                  <li key={co.id} className="space-y-2 p-4 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-primary">{co.student.name}</span>
-                      <StatusBadge status={co.roomStatusAfter} />
+                      <Link href={`${base}/students/${co.student.id}`} className="font-semibold text-primary hover:text-brand-ink">{co.student.name}</Link>
+                      <StatusBadge status={co.cleaningVerified ? "VERIFIED" : "REQUIRES_ATTENTION"} label={co.cleaningVerified ? "Left clean" : "Cleaning not confirmed"} />
                     </div>
-                    <p className="text-xs text-muted-foreground">{co.property.name}, Room {co.room.roomNumber} · {formatDate(co.checkOutDate)}</p>
-                    <p className="text-xs">{co.roomInspection}</p>
-                    <p className="text-xs font-medium text-primary">
-                      Deductions: {formatMoney(co.depositDeductions)} · Refund: {formatMoney(co.refundAmount)} · Cleaning: {co.cleaningVerified ? "Verified" : "Unverified"}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{co.property.name}, Room {co.room.roomNumber} ({co.bed.label}) · {formatDate(co.checkOutDate)}</p>
+                    <p>{co.roomInspection}</p>
+                    {co.damages && <p>Damage: {co.damages} ({money(co.damageCost)})</p>}
+                    <p className="font-medium text-primary">Kept {money(co.depositDeductions)} · To refund {money(co.refundAmount)}</p>
                     {co.photos.length > 0 && <PhotoGrid kind="inspection" photos={co.photos.map((p) => ({ id: p.id, label: p.caption ?? "Check-out" }))} />}
                   </li>
                 ))}

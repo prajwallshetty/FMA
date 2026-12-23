@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ActionButton } from "@/components/forms/form";
 import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice } from "@/lib/backoffice";
 import { db } from "@/lib/database/client";
@@ -19,25 +20,17 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ a
     <>
       <PageHeader title="Integrations" description="Sandbox adapters simulate the provider. Live means credentials are set, not that the connection has been verified." />
       <Panel flush className="mb-4">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground"><th className="px-4 py-2 font-medium">Integration</th><th className="px-4 py-2 font-medium">Purpose</th><th className="px-4 py-2 font-medium">Adapter</th><th className="px-4 py-2 font-medium">Mode</th><th className="px-4 py-2 font-medium">Last event</th></tr></thead>
-            <tbody>
-              {integrationStatuses().map((i) => {
-                const row = config.find((c) => c.provider === i.key);
-                return (
-                  <tr key={i.key} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2.5 font-medium text-primary">{i.name}</td>
-                    <td className="px-4 py-2.5">{i.purpose}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{i.adapter}</td>
-                    <td className="px-4 py-2.5"><StatusBadge status={i.mode === "live" ? "LIVE" : "SANDBOX"} /></td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{row?.lastError ?? formatDateTime(row?.lastEventAt)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <RecordTable
+          rows={integrationStatuses().map((i) => ({ ...i, row: config.find((c) => c.provider === i.key) }))}
+          rowKey={(i) => i.key}
+          columns={[
+            { key: "name", label: "Integration", render: (i) => <span className="font-medium text-primary">{i.name}</span> },
+            { key: "purpose", label: "Purpose", render: (i) => i.purpose },
+            { key: "adapter", label: "Adapter", render: (i) => i.adapter },
+            { key: "mode", label: "Mode", render: (i) => <StatusBadge status={i.mode === "live" ? "LIVE" : "SANDBOX"} /> },
+            { key: "last", label: "Last event", render: (i) => i.row?.lastError ?? formatDateTime(i.row?.lastEventAt) },
+          ]}
+        />
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Accounting">

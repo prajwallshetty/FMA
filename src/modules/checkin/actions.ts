@@ -1,31 +1,36 @@
 "use server";
 import { z } from "zod";
+import { DomainError } from "@/lib/errors";
 import { action } from "@/lib/forms/action";
 import { checkbox, date, id, money, optionalText, text } from "@/lib/forms/fields";
 import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
 import { RoomStatus } from "@/generated/prisma/enums";
 import * as service from "./service";
 
-function parseInventory(raw?: string): service.InventoryItem[] {
-  if (!raw?.trim()) return [];
-  return raw
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [item, condition = "Good", qty = "1", notes] = line.split("|").map((s) => s.trim());
-      return { item, condition, quantity: Math.max(1, Number(qty) || 1), notes };
-    });
-}
+const MAX_PHOTOS = 8;
 
-const optionalMoney = z
+const inventory = z
   .string()
-  .optional()
-  .transform((v) => {
-    if (!v || !v.trim()) return 0;
-    const parsed = money.safeParse(v);
-    return parsed.success ? parsed.data : 0;
-  });
+  .max(20_000)
+  .transform((raw, ctx) => {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "The inventory could not be read. Reload the page and try again." });
+      return z.NEVER;
+    }
+  })
+  .pipe(z.array(z.object({ item: text(120), condition: text(60), quantity: z.number().int().min(0).max(99), notes: optionalText(200) })).max(60));
+
+const optionalMoney = z.preprocess((v) => (typeof v === "string" && v.trim() ? v : "0"), money);
+
+async function storePhotos(form: FormData, prefix: string, userId: string) {
+  const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > MAX_PHOTOS) throw new DomainError(`Add at most ${MAX_PHOTOS} photos at a time.`, { photos: `At most ${MAX_PHOTOS} photos.` });
+  const keys: string[] = [];
+  for (const file of files) keys.push((await storeUpload(file, prefix, IMAGE_TYPES, userId, "photos")).storageKey);
+  return keys;
+}
 
 export const submitCheckIn = action(
   {
@@ -33,7 +38,7 @@ export const submitCheckIn = action(
       allocationId: id,
       checkInDate: date,
       roomCondition: text(1000),
-      inventoryText: optionalText(4000),
+      inventory,
       depositConfirmed: checkbox,
       signedDocsVerified: checkbox,
       notes: optionalText(2000),
@@ -41,22 +46,9 @@ export const submitCheckIn = action(
     permission: "checkin.write",
   },
   async (input, actor, form) => {
-    let photoStorageKey: string | undefined;
-    const file = form.get("file");
-    if (file instanceof File && file.size > 0) {
-      const stored = await storeUpload(file, `checkin/${input.allocationId}`, IMAGE_TYPES, actor.userId);
-      photoStorageKey = stored.storageKey;
-    }
-    await service.createCheckIn(actor, {
-      allocationId: input.allocationId,
-      checkInDate: input.checkInDate,
-      roomCondition: input.roomCondition,
-      inventory: parseInventory(input.inventoryText),
-      depositConfirmed: input.depositConfirmed,
-      signedDocsVerified: input.signedDocsVerified,
-      notes: input.notes,
-      photoStorageKey,
-    });
+    await service.assertCanInspect(actor, input.allocationId);
+    const photoStorageKeys = await storePhotos(form, `checkin/${input.allocationId}`, actor.userId);
+    await service.createCheckIn(actor, { ...input, photoStorageKeys });
     return "Check-in completed.";
   },
 );
@@ -67,38 +59,23 @@ export const submitCheckOut = action(
       allocationId: id,
       checkOutDate: date,
       roomInspection: text(1000),
-      inventoryText: optionalText(4000),
+      inventory,
       damages: optionalText(2000),
       damageCost: optionalMoney,
       cleaningVerified: checkbox,
       cleaningNotes: optionalText(1000),
       depositDeductions: optionalMoney,
+      invoiceRemainder: checkbox,
       roomStatusAfter: z.enum(RoomStatus).default(RoomStatus.AVAILABLE),
       settlementNotes: optionalText(1000),
+      refundReference: optionalText(120),
     }),
     permission: "checkin.write",
   },
-  async (input, actor, form) => {
-    let photoStorageKey: string | undefined;
-    const file = form.get("file");
-    if (file instanceof File && file.size > 0) {
-      const stored = await storeUpload(file, `checkout/${input.allocationId}`, IMAGE_TYPES, actor.userId);
-      photoStorageKey = stored.storageKey;
-    }
-    await service.createCheckOut(actor, {
-      allocationId: input.allocationId,
-      checkOutDate: input.checkOutDate,
-      roomInspection: input.roomInspection,
-      inventoryVerification: parseInventory(input.inventoryText),
-      damages: input.damages,
-      damageCost: input.damageCost,
-      cleaningVerified: input.cleaningVerified,
-      cleaningNotes: input.cleaningNotes,
-      depositDeductions: input.depositDeductions,
-      roomStatusAfter: input.roomStatusAfter,
-      settlementNotes: input.settlementNotes,
-      photoStorageKey,
-    });
-    return "Check-out & deposit settlement completed. Room availability updated.";
+  async ({ inventory: inventoryVerification, ...input }, actor, form) => {
+    await service.assertCanInspect(actor, input.allocationId);
+    const photoStorageKeys = await storePhotos(form, `checkout/${input.allocationId}`, actor.userId);
+    await service.createCheckOut(actor, { ...input, inventoryVerification, photoStorageKeys });
+    return "Check-out completed. The deposit is settled and the room is updated.";
   },
 );

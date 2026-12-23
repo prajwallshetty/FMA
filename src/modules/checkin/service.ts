@@ -1,9 +1,10 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { audit } from "@/lib/audit";
 import { sha256 } from "@/lib/auth/crypto";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
-import { formatDate, formatMoney, titleCase } from "@/lib/format";
+import { addDays, formatDate, formatMoney, titleCase, todayIn } from "@/lib/format";
 import { getStorage } from "@/lib/integrations/storage";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { allocationScope, checkInScope, checkOutScope } from "@/lib/permissions/scope";
@@ -11,6 +12,8 @@ import { renderInspectionDocument } from "@/lib/pdf";
 import { getSettings } from "@/lib/settings";
 import { syncRoomStatusFromAllocations } from "@/modules/properties/service";
 import { notify } from "@/modules/notifications/service";
+import { nextNumber } from "@/modules/rent/numbering";
+import { depositOutcome } from "@/modules/rent/status";
 import { DepositStatus, DocumentCategory, RoomStatus } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -56,18 +59,28 @@ export async function listCheckInsAndOuts(actor: Actor) {
     }),
     db.roomAllocation.findMany({
       where: {
-        AND: [allocationScope(actor), { status: "ACTIVE", checkOut: null }],
+        // A stay that ran past its end date is closed by the nightly job but still needs its inspection.
+        AND: [allocationScope(actor), { checkOut: null }, { OR: [{ status: "ACTIVE" }, { status: "ENDED", checkIn: { isNot: null } }] }],
       },
       include: {
         student: { select: { id: true, name: true } },
         bed: { include: { room: { include: { property: { select: { id: true, name: true } } } } } },
         agreement: { include: { deposit: true } },
+        checkIn: { select: { inventory: true, checkInDate: true } },
       },
       orderBy: { endDate: "asc" },
     }),
   ]);
   return { checkIns, checkOuts, readyForCheckIn, readyForCheckOut };
 }
+
+/** Checked before any photo is stored, so a refused request leaves no files behind. */
+export async function assertCanInspect(actor: Actor, allocationId: string) {
+  assertCan(actor, "checkin.write");
+  if (!(await db.roomAllocation.count({ where: { AND: [{ id: allocationId }, allocationScope(actor)] } }))) throw new NotFoundError();
+}
+
+const lockAllocation = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw`SELECT "id" FROM "RoomAllocation" WHERE "id" = ${id} FOR UPDATE`;
 
 export async function createCheckIn(
   actor: Actor,
@@ -79,7 +92,7 @@ export async function createCheckIn(
     depositConfirmed: boolean;
     signedDocsVerified: boolean;
     notes?: string;
-    photoStorageKey?: string;
+    photoStorageKeys?: string[];
   },
 ) {
   assertCan(actor, "checkin.write");
@@ -88,7 +101,7 @@ export async function createCheckIn(
     include: {
       student: { select: { name: true, email: true } },
       bed: { include: { room: { include: { property: { select: { name: true } } } } } },
-      agreement: { include: { deposit: true } },
+      agreement: { include: { deposit: true, contracts: { where: { status: "SIGNED" }, select: { id: true }, take: 1 } } },
       checkIn: true,
     },
   });
@@ -97,10 +110,37 @@ export async function createCheckIn(
   if (allocation.status !== "RESERVED" && allocation.status !== "ACTIVE") {
     throw new ConflictError("Only reserved or active allocations can be checked in.");
   }
+  if (input.signedDocsVerified && !allocation.agreement?.contracts.length) {
+    throw new DomainError("The agreement for this stay is not signed by everyone yet, so it cannot be marked as verified.", { signedDocsVerified: "Not signed yet." });
+  }
+
+  const settings = await getSettings();
+  const id = randomUUID();
+  const checkInPdf = await renderInspectionDocument({
+    organization: settings.organizationName,
+    heading: "Check-in Inspection & Inventory Form",
+    reference: `CI-${id.slice(-8).toUpperCase()}`,
+    rows: [
+      ["Student", `${allocation.student.name} (${allocation.student.email})`],
+      ["Property", allocation.bed.room.property.name],
+      ["Room & Bed", `Room ${allocation.bed.room.roomNumber}, ${allocation.bed.label}`],
+      ["Check-in Date", formatDate(input.checkInDate)],
+      ["Room Condition", input.roomCondition],
+      ["Deposit Confirmed", input.depositConfirmed ? "Yes" : "No"],
+      ["Signed Docs Verified", input.signedDocsVerified ? "Yes" : "No"],
+    ],
+    inventory: input.inventory,
+    notes: input.notes,
+  });
+  const checkInKey = `inspections/checkin-${id}.pdf`;
+  await getStorage().put(checkInKey, checkInPdf, "application/pdf");
 
   const checkIn = await db.$transaction(async (tx) => {
+    await lockAllocation(tx, allocation.id);
+    if (await tx.checkIn.findUnique({ where: { allocationId: allocation.id } })) throw new ConflictError("Check-in has already been recorded for this allocation.");
     const created = await tx.checkIn.create({
       data: {
+        id,
         allocationId: allocation.id,
         studentId: allocation.studentId,
         propertyId: allocation.bed.room.propertyId,
@@ -113,7 +153,7 @@ export async function createCheckIn(
         signedDocsVerified: input.signedDocsVerified,
         notes: input.notes,
         conductedById: actor.userId,
-        ...(input.photoStorageKey ? { photos: { create: { storageKey: input.photoStorageKey, caption: "Check-in inspection" } } } : {}),
+        photos: { create: (input.photoStorageKeys ?? []).map((storageKey) => ({ storageKey, caption: "Check-in inspection" })) },
       },
     });
     await tx.roomAllocation.update({ where: { id: allocation.id }, data: { status: "ACTIVE" } });
@@ -128,46 +168,26 @@ export async function createCheckIn(
       });
     }
     await syncRoomStatusFromAllocations(allocation.bed.roomId, tx);
-    await audit(actor, { action: "checkin.completed", entityType: "CheckIn", entityId: created.id, metadata: { allocationId: allocation.id } }, tx);
-    return created;
-  });
-
-  const settings = await getSettings();
-  const checkInPdf = await renderInspectionDocument({
-    organization: settings.organizationName,
-    heading: "Check-in Inspection & Inventory Form",
-    reference: `CI-${checkIn.id.slice(-8).toUpperCase()}`,
-    rows: [
-      ["Student", `${allocation.student.name} (${allocation.student.email})`],
-      ["Property", allocation.bed.room.property.name],
-      ["Room & Bed", `Room ${allocation.bed.room.roomNumber}, ${allocation.bed.label}`],
-      ["Check-in Date", formatDate(input.checkInDate)],
-      ["Room Condition", input.roomCondition],
-      ["Deposit Confirmed", input.depositConfirmed ? "Yes" : "No"],
-      ["Signed Docs Verified", input.signedDocsVerified ? "Yes" : "No"],
-    ],
-    inventory: input.inventory,
-    notes: input.notes,
-  });
-  const checkInKey = `inspections/checkin-${checkIn.id}.pdf`;
-  await getStorage().put(checkInKey, checkInPdf, "application/pdf");
-  await db.document.create({
-    data: {
-      title: `Check-in Inspection Form (${allocation.student.name})`,
-      category: DocumentCategory.CHECK_IN_FORM,
-      studentId: allocation.studentId,
-      propertyId: allocation.bed.room.propertyId,
-      versions: {
-        create: {
-          version: 1,
-          storageKey: checkInKey,
-          fileName: `checkin-${checkIn.id.slice(-8)}.pdf`,
-          mimeType: "application/pdf",
-          sizeBytes: checkInPdf.length,
-          sha256: sha256(checkInPdf),
+    await tx.document.create({
+      data: {
+        title: `Check-in Inspection Form (${allocation.student.name})`,
+        category: DocumentCategory.CHECK_IN_FORM,
+        studentId: allocation.studentId,
+        propertyId: allocation.bed.room.propertyId,
+        versions: {
+          create: {
+            version: 1,
+            storageKey: checkInKey,
+            fileName: `checkin-${id.slice(-8)}.pdf`,
+            mimeType: "application/pdf",
+            sizeBytes: checkInPdf.length,
+            sha256: sha256(checkInPdf),
+          },
         },
       },
-    },
+    });
+    await audit(actor, { action: "checkin.completed", entityType: "CheckIn", entityId: created.id, metadata: { allocationId: allocation.id } }, tx);
+    return created;
   });
 
   await notify({
@@ -204,7 +224,10 @@ export async function createCheckOut(
     depositDeductions: number;
     roomStatusAfter: RoomStatus;
     settlementNotes?: string;
-    photoStorageKey?: string;
+    refundReference?: string;
+    /** Bill the part of the damage cost that the deposit does not cover. */
+    invoiceRemainder?: boolean;
+    photoStorageKeys?: string[];
   },
 ) {
   assertCan(actor, "checkin.write");
@@ -214,6 +237,7 @@ export async function createCheckOut(
       student: { select: { name: true, email: true } },
       bed: { include: { room: { include: { property: { select: { name: true } } } } } },
       agreement: { include: { deposit: true } },
+      checkIn: { select: { checkInDate: true } },
       checkOut: true,
     },
   });
@@ -223,16 +247,57 @@ export async function createCheckOut(
     throw new ConflictError("Only active or ended allocations can be checked out.");
   }
 
-  const deposit = allocation.agreement?.deposit;
-  const heldAmount = deposit?.amountPaid ?? allocation.agreement?.depositAmount ?? 0;
-  if (input.depositDeductions > heldAmount && heldAmount > 0) {
-    throw new DomainError("Deductions cannot exceed the held deposit amount.", { depositDeductions: "Exceeds held deposit." });
+  if (allocation.checkIn && input.checkOutDate < allocation.checkIn.checkInDate) {
+    throw new DomainError("The check-out date is before the check-in date.", { checkOutDate: `Checked in on ${formatDate(allocation.checkIn.checkInDate)}.` });
   }
-  const refundAmount = Math.max(heldAmount - input.depositDeductions, 0);
+
+  const settings = await getSettings();
+  const deposit = allocation.agreement?.deposit;
+  const settledBefore = Boolean(deposit && deposit.status !== DepositStatus.PENDING && deposit.status !== DepositStatus.HELD);
+  if (settledBefore && input.depositDeductions > 0) {
+    throw new DomainError("This deposit has already been settled, so nothing more can be deducted from it.", { depositDeductions: "Already settled." });
+  }
+  // Only money actually received can be kept or returned.
+  const held = deposit && !settledBefore ? deposit.amountPaid : 0;
+  if (input.depositDeductions > held) {
+    throw new DomainError("Deductions cannot be more than the deposit that is held.", { depositDeductions: `Held: ${formatMoney(held, settings.currency)}.` });
+  }
+  const refundAmount = held - input.depositDeductions;
+  const remainder = input.invoiceRemainder ? Math.max(input.damageCost - input.depositDeductions, 0) : 0;
+  const invoiceNumber = remainder > 0 ? await nextNumber("invoice") : null;
+  const today = todayIn(settings.timeZone);
+  const id = randomUUID();
+  const checkOutPdf = await renderInspectionDocument({
+    organization: settings.organizationName,
+    heading: "Check-out & Deposit Settlement Statement",
+    reference: `CO-${id.slice(-8).toUpperCase()}`,
+    rows: [
+      ["Student", `${allocation.student.name} (${allocation.student.email})`],
+      ["Property", allocation.bed.room.property.name],
+      ["Room & Bed", `Room ${allocation.bed.room.roomNumber}, ${allocation.bed.label}`],
+      ["Check-out Date", formatDate(input.checkOutDate)],
+      ["Room Inspection", input.roomInspection],
+      ["Cleaning Verified", input.cleaningVerified ? "Verified Satisfactory" : "Not Verified"],
+      ["Damages", input.damages || "None reported"],
+      ["Damage Cost", formatMoney(input.damageCost, settings.currency)],
+      ["Deposit Held", formatMoney(held, settings.currency)],
+      ["Deposit Deductions", formatMoney(input.depositDeductions, settings.currency)],
+      ["Deposit To Be Refunded", formatMoney(refundAmount, settings.currency)],
+      ...(invoiceNumber ? [["Invoiced Separately", `${formatMoney(remainder, settings.currency)} (${invoiceNumber})`] as [string, string]] : []),
+      ["Room Status After", titleCase(input.roomStatusAfter)],
+    ],
+    inventory: input.inventoryVerification,
+    notes: [input.cleaningNotes, input.settlementNotes].filter(Boolean).join("\n"),
+  });
+  const checkOutKey = `inspections/checkout-${id}.pdf`;
+  await getStorage().put(checkOutKey, checkOutPdf, "application/pdf");
 
   const checkOut = await db.$transaction(async (tx) => {
+    await lockAllocation(tx, allocation.id);
+    if (await tx.checkOut.findUnique({ where: { allocationId: allocation.id } })) throw new ConflictError("Check-out has already been recorded for this allocation.");
     const created = await tx.checkOut.create({
       data: {
+        id,
         allocationId: allocation.id,
         studentId: allocation.studentId,
         propertyId: allocation.bed.room.propertyId,
@@ -251,13 +316,14 @@ export async function createCheckOut(
         roomStatusAfter: input.roomStatusAfter,
         completedAt: new Date(),
         conductedById: actor.userId,
-        ...(input.photoStorageKey ? { photos: { create: { storageKey: input.photoStorageKey, caption: "Check-out inspection" } } } : {}),
+        photos: { create: (input.photoStorageKeys ?? []).map((storageKey) => ({ storageKey, caption: "Check-out inspection" })) },
       },
     });
 
     await tx.roomAllocation.update({
       where: { id: allocation.id },
-      data: { status: "ENDED", endDate: input.checkOutDate > allocation.startDate ? input.checkOutDate : allocation.endDate },
+      // A stay that already ended keeps its end date; extending it could collide with the next one.
+      data: { status: "ENDED", ...(allocation.status === "ACTIVE" && input.checkOutDate > allocation.startDate ? { endDate: input.checkOutDate } : {}) },
     });
 
     if (allocation.agreement) {
@@ -265,21 +331,33 @@ export async function createCheckOut(
       await tx.rentSchedule.updateMany({ where: { rentalAgreementId: allocation.agreement.id }, data: { isActive: false } });
     }
 
-    if (deposit) {
-      const nextStatus: DepositStatus =
-        refundAmount === 0 && input.depositDeductions > 0
-          ? DepositStatus.FORFEITED
-          : input.depositDeductions > 0
-            ? DepositStatus.PARTIALLY_REFUNDED
-            : DepositStatus.REFUNDED;
-      await tx.deposit.update({
-        where: { id: deposit.id },
+    if (deposit && !settledBefore) {
+      const { count } = await tx.deposit.updateMany({
+        where: { id: deposit.id, status: deposit.status, amountPaid: deposit.amountPaid },
         data: {
           deductions: input.depositDeductions,
           refundedAmount: refundAmount,
-          status: nextStatus,
+          status: depositOutcome(held, input.depositDeductions),
           settledAt: new Date(),
           deductionNotes: input.damages || input.settlementNotes,
+          refundReference: input.refundReference,
+        },
+      });
+      if (count === 0) throw new ConflictError("The deposit has just been changed by someone else. Reload the page and try again.");
+    }
+    if (invoiceNumber) {
+      await tx.invoice.create({
+        data: {
+          number: invoiceNumber,
+          studentId: allocation.studentId,
+          propertyId: allocation.bed.room.propertyId,
+          description: `Damage charges - ${allocation.bed.room.property.name}, Room ${allocation.bed.room.roomNumber}`,
+          periodStart: input.checkOutDate,
+          periodEnd: input.checkOutDate,
+          issueDate: today,
+          dueDate: addDays(today, 14),
+          amount: remainder,
+          currency: settings.currency,
         },
       });
     }
@@ -297,56 +375,33 @@ export async function createCheckOut(
       await syncRoomStatusFromAllocations(allocation.bed.roomId, tx);
     }
 
-    await audit(actor, { action: "checkout.completed", entityType: "CheckOut", entityId: created.id, metadata: { refundAmount, deductions: input.depositDeductions } }, tx);
-    return created;
-  });
-
-  const settings = await getSettings();
-  const checkOutPdf = await renderInspectionDocument({
-    organization: settings.organizationName,
-    heading: "Check-out & Deposit Settlement Statement",
-    reference: `CO-${checkOut.id.slice(-8).toUpperCase()}`,
-    rows: [
-      ["Student", `${allocation.student.name} (${allocation.student.email})`],
-      ["Property", allocation.bed.room.property.name],
-      ["Room & Bed", `Room ${allocation.bed.room.roomNumber}, ${allocation.bed.label}`],
-      ["Check-out Date", formatDate(input.checkOutDate)],
-      ["Room Inspection", input.roomInspection],
-      ["Cleaning Verified", input.cleaningVerified ? "Verified Satisfactory" : "Not Verified"],
-      ["Damages", input.damages || "None reported"],
-      ["Deposit Deductions", formatMoney(input.depositDeductions, settings.currency)],
-      ["Deposit Refunded", formatMoney(refundAmount, settings.currency)],
-      ["Room Status After", titleCase(input.roomStatusAfter)],
-    ],
-    inventory: input.inventoryVerification,
-    notes: [input.cleaningNotes, input.settlementNotes].filter(Boolean).join("\n"),
-  });
-  const checkOutKey = `inspections/checkout-${checkOut.id}.pdf`;
-  await getStorage().put(checkOutKey, checkOutPdf, "application/pdf");
-  await db.document.create({
-    data: {
-      title: `Check-out & Deposit Settlement (${allocation.student.name})`,
-      category: DocumentCategory.CHECK_OUT_FORM,
-      studentId: allocation.studentId,
-      propertyId: allocation.bed.room.propertyId,
-      versions: {
-        create: {
-          version: 1,
-          storageKey: checkOutKey,
-          fileName: `checkout-${checkOut.id.slice(-8)}.pdf`,
-          mimeType: "application/pdf",
-          sizeBytes: checkOutPdf.length,
-          sha256: sha256(checkOutPdf),
+    await tx.document.create({
+      data: {
+        title: `Check-out & Deposit Settlement (${allocation.student.name})`,
+        category: DocumentCategory.CHECK_OUT_FORM,
+        studentId: allocation.studentId,
+        propertyId: allocation.bed.room.propertyId,
+        versions: {
+          create: {
+            version: 1,
+            storageKey: checkOutKey,
+            fileName: `checkout-${id.slice(-8)}.pdf`,
+            mimeType: "application/pdf",
+            sizeBytes: checkOutPdf.length,
+            sha256: sha256(checkOutPdf),
+          },
         },
       },
-    },
+    });
+    await audit(actor, { action: "checkout.completed", entityType: "CheckOut", entityId: created.id, metadata: { refundAmount, deductions: input.depositDeductions } }, tx);
+    return created;
   });
 
   await notify({
     studentId: allocation.studentId,
     type: "checkout.completed",
     title: "Check-out & deposit settlement completed",
-    body: `Your check-out inspection is complete. Deposit refund amount: ${(refundAmount / 100).toFixed(2)}.`,
+    body: `Your check-out inspection is complete. Deposit to be refunded: ${formatMoney(refundAmount, settings.currency)}.${invoiceNumber ? ` Damage costs of ${formatMoney(remainder, settings.currency)} are on invoice ${invoiceNumber}.` : ""}`,
     dedupeKey: `checkout:${checkOut.id}`,
   });
 

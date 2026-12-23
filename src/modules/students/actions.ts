@@ -35,3 +35,13 @@ export const updateStudent = action(
     return "Student details saved.";
   },
 );
+
+export const addNote = action({ schema: z.object({ id, body: text(2000) }), permission: "students.write" }, async (input, actor) => {
+  await service.addStudentNote(actor, input.id, input.body);
+  return "Note added.";
+});
+
+export const uploadPhoto = action({ schema: z.object({ id }), permission: "students.write" }, async (input, actor, form) => {
+  await service.setStudentPhoto(actor, input.id, form.get("photo"));
+  return "Photo updated.";
+});

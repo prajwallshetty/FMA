@@ -84,10 +84,12 @@ type FieldProps = {
   rows?: number;
   className?: string;
   autoComplete?: string;
+  inputMode?: "numeric" | "decimal" | "tel" | "email";
   step?: string;
   min?: string | number;
   accept?: string;
   capture?: "environment";
+  multiple?: boolean;
 };
 
 const selectClass = "h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50";

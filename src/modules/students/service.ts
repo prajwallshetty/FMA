@@ -4,12 +4,11 @@ import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { normalizePhone } from "@/lib/phone";
 import { whatsappConfig } from "@/modules/messaging/service";
-import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { studentScope } from "@/lib/permissions/scope";
+import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
 import { generateAccessLink } from "@/modules/access/service";
-import { AccessSubjectType, StudentStatus } from "@/generated/prisma/enums";
-import type { Prisma } from "@/generated/prisma/client";
+import { AccessSubjectType } from "@/generated/prisma/enums";
 
 export type StudentProfileInput = {
   dateOfBirth?: Date;
@@ -26,28 +25,6 @@ export type StudentProfileInput = {
   emergencyRelation?: string;
   notes?: string;
 };
-
-export async function listStudents(actor: Actor, params: ListParams) {
-  assertCan(actor, "students.read");
-  const status = enumFilter(params.filter("status"), StudentStatus);
-  const where: Prisma.StudentWhereInput = {
-    AND: [
-      studentScope(actor),
-      status ? { status } : {},
-      params.q ? { OR: [{ name: contains(params.q) }, { email: contains(params.q) }, { institution: contains(params.q) }] } : {},
-    ],
-  };
-  const [rows, total] = await Promise.all([
-    db.student.findMany({
-      where,
-      orderBy: params.sort === "name" ? { name: params.dir } : { createdAt: params.dir },
-      skip: params.skip,
-      take: params.pageSize,
-    }),
-    db.student.count({ where }),
-  ]);
-  return { rows, total };
-}
 
 export async function getStudent(actor: Actor, id: string) {
   assertCan(actor, "students.read");
@@ -125,4 +102,24 @@ export async function contactChange(before: { whatsappOptIn: boolean; whatsappOp
     data: { phone, ...(changed ? { whatsappOptIn: input.whatsappOptIn, whatsappOptInAt: input.whatsappOptIn ? new Date() : null } : {}) },
     consent: changed ? (input.whatsappOptIn ? "student.whatsapp_consent_given" : "student.whatsapp_consent_withdrawn") : null,
   };
+}
+
+export async function addStudentNote(actor: Actor, studentId: string, body: string) {
+  assertCan(actor, "students.write");
+  await requireStudent(actor, studentId);
+  await db.studentNote.create({ data: { studentId, authorId: actor.userId, body } });
+  await audit(actor, { action: "student.note_added", entityType: "Student", entityId: studentId });
+}
+
+/** The photo is private: /api/photos/student/<id> checks again who is asking. */
+export async function setStudentPhoto(actor: Actor, studentId: string, file: FormDataEntryValue | null) {
+  assertCan(actor, "students.write");
+  await requireStudent(actor, studentId);
+  const stored = await storeUpload(file, `students/${studentId}/photo`, IMAGE_TYPES, actor.userId, "photo");
+  await db.student.update({ where: { id: studentId }, data: { photoKey: stored.storageKey } });
+  await audit(actor, { action: "student.photo_updated", entityType: "Student", entityId: studentId });
+}
+
+async function requireStudent(actor: Actor, id: string) {
+  if (!(await db.student.count({ where: { AND: [{ id }, studentScope(actor)] } }))) throw new NotFoundError();
 }

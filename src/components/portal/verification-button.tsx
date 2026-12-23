@@ -11,7 +11,7 @@ export function PortalVerificationButton({
   token,
   subjectType,
   purpose,
-  label = "Send 6-digit verification code",
+  label = "Email me a code",
 }: {
   token: string;
   subjectType: AccessSubjectType;
@@ -33,17 +33,17 @@ export function PortalVerificationButton({
         return;
       }
       setInfo(res.message ?? "Verification code sent.");
-      toast.success("Verification code sent to your email.");
+      toast.success("Code sent to your email.");
     });
   }
 
   return (
     <div className="space-y-2">
-      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={send}>
-        <ShieldCheck className="mr-1.5 size-3.5 text-brand-ink" aria-hidden />
+      <Button type="button" size="lg" variant="outline" className="bg-card" disabled={pending} onClick={send}>
+        <ShieldCheck className="size-4 text-brand-ink" aria-hidden />
         {pending ? "Sending..." : label}
       </Button>
-      {info && <p className="rounded-md bg-secondary/50 px-3 py-2 text-xs text-primary">{info}</p>}
+      {info && <p role="status" className="rounded-xl bg-card px-3 py-2 text-xs text-primary">{info}</p>}
     </div>
   );
 }

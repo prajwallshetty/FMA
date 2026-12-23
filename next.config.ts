@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: false,
   poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2", "pg", "embedded-postgres"],
+  // Read from disk when a PDF is made, so they must ship with the server.
+  outputFileTracingIncludes: { "/*": ["assets/fonts/*.ttf"] },
   experimental: {
     serverActions: { bodySizeLimit: "5mb" },
   },
