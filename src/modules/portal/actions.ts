@@ -21,6 +21,7 @@ import {
 } from "@/modules/cleaning/service";
 import { portalSignContract } from "@/modules/contracts/service";
 import { createStudentPortalMaintenance } from "@/modules/maintenance/service";
+import { contactChange } from "@/modules/students/service";
 import {
   AccessSubjectType,
   MaintenanceCategory,
@@ -196,8 +197,12 @@ export const updateStudentPortalProfile = publicAction(
     const { token: _t, verificationCode: _v, ...patch } = input;
     void _t;
     void _v;
+    const contact = await contactChange(portal.student, patch);
     await db.$transaction([
-      db.student.update({ where: { id: portal.student.id }, data: patch }),
+      db.student.update({ where: { id: portal.student.id }, data: { ...patch, ...contact.data } }),
+      ...(contact.consent
+        ? [db.auditLog.create({ data: { accessTokenId: portal.tokenId, actorLabel: portal.student.email, action: contact.consent, entityType: "Student", entityId: portal.student.id, ipAddress: ip } })]
+        : []),
       db.auditLog.create({
         data: {
           accessTokenId: portal.tokenId,

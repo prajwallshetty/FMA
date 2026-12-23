@@ -77,7 +77,7 @@ export default async function LandlordPage({ params }: RecordProps) {
             <ul>
               {l.properties.map((p) => (
                 <li key={p.id} className="flex justify-between border-b border-border px-4 py-2.5 text-sm last:border-0">
-                  <Link href={`${base}/properties/${p.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">{p.name}</Link>
+                  <Link href={`${base}/properties/${p.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">{p.name}</Link>
                   <span className="tabular text-muted-foreground">{p.rooms.length} rooms · {p.rooms.reduce((s, r) => s + r.beds.length, 0)} beds</span>
                 </li>
               ))}
@@ -92,7 +92,7 @@ export default async function LandlordPage({ params }: RecordProps) {
             <ul>
               {l.contracts.map((c) => (
                 <li key={c.id} className="flex items-center justify-between border-b border-border px-4 py-2.5 text-sm last:border-0">
-                  <Link href={`${base}/contracts/${c.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">
+                  <Link href={`${base}/contracts/${c.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">
                     {c.title} {c.reference ? `(${c.reference})` : ""}
                   </Link>
                   <StatusBadge status={c.status} />
@@ -106,7 +106,7 @@ export default async function LandlordPage({ params }: RecordProps) {
           <Panel title="Documents">
             <ul className="space-y-1 text-sm">
               {l.documents.map((d) => (
-                <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand hover:underline">{d.title}</a></li>
+                <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand-ink hover:underline">{d.title}</a></li>
               ))}
             </ul>
           </Panel>

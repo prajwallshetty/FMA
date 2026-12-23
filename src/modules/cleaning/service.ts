@@ -2,15 +2,15 @@ import "server-only";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
-import { addDays, addMonths, formatDateTime } from "@/lib/format";
+import { addDays, addMonths, endOfMonth, formatDate, formatDateTime, isoDate, todayIn, zonedDateTime } from "@/lib/format";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { cleaningScheduleScope, cleaningScope, studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
-import { notify } from "@/modules/notifications/service";
+import { notify, notifyManagers } from "@/modules/notifications/service";
 import { assertPropertyAccess } from "@/modules/properties/service";
 import { CleaningFrequency, CleaningStatus, PhotoStage } from "@/generated/prisma/enums";
-import type { Prisma } from "@/generated/prisma/client";
+import type { CleaningSchedule, Prisma } from "@/generated/prisma/client";
 
 export type CleaningInput = {
   propertyId: string;
@@ -108,23 +108,35 @@ export async function createCleaningSchedule(actor: Actor, input: CleaningSchedu
       instructions: input.instructions,
       frequency: input.frequency,
       nextDueAt: input.nextDueAt,
+      dayOfMonth: input.frequency === "MONTHLY" ? todayIn(settings.timeZone, input.nextDueAt).getUTCDate() : null,
       checklist,
       createdById: actor.userId,
     },
+    include: { property: { select: { name: true } } },
   });
   await audit(actor, { action: "cleaning_schedule.created", entityType: "CleaningSchedule", entityId: schedule.id });
-  // Also create the first scheduled/assigned task immediately so it appears right away.
-  await createCleaningTask(actor, {
-    scheduleId: schedule.id,
-    propertyId: input.propertyId,
-    roomId: input.roomId,
-    studentId: input.studentId,
-    title: input.title,
-    instructions: input.instructions,
-    scheduledFor: input.nextDueAt,
-    checklist,
-  });
+  // The first turn appears right away, however far off it is.
+  await createTurns(schedule, new Date(), settings.timeZone, input.nextDueAt);
+  if (schedule.studentId) {
+    await notify({
+      studentId: schedule.studentId,
+      type: "cleaning.assigned",
+      title: "Cleaning schedule assigned",
+      body: `${schedule.title} at ${schedule.property.name}, first due ${formatDateTime(input.nextDueAt, settings.timeZone)}${schedule.frequency === "ONCE" ? "" : `, then ${schedule.frequency.toLowerCase()}`}. View instructions in your student portal.`,
+      dedupeKey: `cleaning-schedule:${schedule.id}`,
+    });
+  }
   return schedule;
+}
+
+/** Pausing keeps every past turn. Resuming continues with the next turn that is still ahead. */
+export async function setCleaningScheduleActive(actor: Actor, id: string, isActive: boolean) {
+  assertCan(actor, "cleaning.manage");
+  const schedule = await db.cleaningSchedule.findFirst({ where: { AND: [{ id }, cleaningScheduleScope(actor)] } });
+  if (!schedule) throw new NotFoundError();
+  if (isActive && schedule.frequency === "ONCE") throw new ConflictError("A one-time schedule cannot be resumed. Create a new task instead.");
+  await db.cleaningSchedule.update({ where: { id }, data: { isActive } });
+  await audit(actor, { action: isActive ? "cleaning_schedule.resumed" : "cleaning_schedule.paused", entityType: "CleaningSchedule", entityId: id });
 }
 
 export async function createCleaningTask(actor: Actor, input: CleaningInput) {
@@ -194,11 +206,13 @@ export async function assignCleaningStudent(actor: Actor, id: string, studentId:
 export async function verifyCleaningTask(actor: Actor, id: string, outcome: "VERIFIED" | "MISSED", note?: string) {
   assertCan(actor, "cleaning.manage");
   const task = await getCleaningTask(actor, id);
-  if (outcome === "VERIFIED" && task.status !== CleaningStatus.COMPLETED && task.status !== CleaningStatus.ASSIGNED) {
-    throw new ConflictError("Only assigned or completed tasks can be verified.");
+  if (task.status === CleaningStatus.VERIFIED) throw new ConflictError("This task is already verified.");
+  if (outcome === "VERIFIED" && task.status !== CleaningStatus.COMPLETED) {
+    throw new ConflictError("Only completed tasks can be verified. The student has not marked this one as done yet.");
   }
-  await db.cleaningTask.update({
-    where: { id },
+  // Conditional on the status just read, so a decision never overwrites a newer change.
+  const { count } = await db.cleaningTask.updateMany({
+    where: { id, status: task.status },
     data: {
       status: outcome,
       verifiedById: actor.userId,
@@ -206,6 +220,7 @@ export async function verifyCleaningTask(actor: Actor, id: string, outcome: "VER
       ...(outcome === "VERIFIED" ? { verificationNote: note } : { missedReason: note || "Missed scheduled cleaning" }),
     },
   });
+  if (count === 0) throw new ConflictError("This task has just changed. Reload the page and try again.");
   await audit(actor, { action: `cleaning.${outcome.toLowerCase()}`, entityType: "CleaningTask", entityId: id, metadata: { note } });
 
   if (task.studentId) {
@@ -239,15 +254,20 @@ export async function studentCleaningTasks(studentId: string) {
   });
 }
 
+/** A turn the system marked as missed can still be finished late; one a manager closed cannot. */
+function assertOpenForStudent(task: { status: CleaningStatus; verifiedById: string | null }) {
+  if (task.status === CleaningStatus.COMPLETED) throw new ConflictError("This cleaning task is already marked as done.");
+  if (task.status === CleaningStatus.VERIFIED) throw new ConflictError("This task is already verified.");
+  if (task.status === CleaningStatus.MISSED && task.verifiedById) throw new ConflictError("This cleaning task was closed by the manager.");
+}
+
 export async function toggleStudentChecklistItem(studentId: string, itemId: string, isDone: boolean) {
   const item = await db.cleaningChecklist.findFirst({
     where: { id: itemId, task: { studentId } },
     include: { task: true },
   });
   if (!item) throw new NotFoundError();
-  if (item.task.status === CleaningStatus.VERIFIED || item.task.status === CleaningStatus.MISSED) {
-    throw new ConflictError("This cleaning task is already closed.");
-  }
+  assertOpenForStudent(item.task);
   await db.cleaningChecklist.update({ where: { id: itemId }, data: { isDone } });
 }
 
@@ -259,42 +279,129 @@ export async function addStudentCleaningPhoto(studentId: string, taskId: string,
 }
 
 export async function completeStudentCleaningTask(studentId: string, taskId: string, note?: string) {
-  const task = await db.cleaningTask.findFirst({ where: { id: taskId, studentId }, include: { checklist: true } });
+  const task = await db.cleaningTask.findFirst({
+    where: { id: taskId, studentId },
+    include: { checklist: true, student: { select: { name: true } }, property: { select: { name: true } } },
+  });
   if (!task) throw new NotFoundError();
-  if (task.status === CleaningStatus.VERIFIED) throw new ConflictError("This task is already verified.");
+  assertOpenForStudent(task);
   if (task.checklist.some((c) => !c.isDone)) throw new DomainError("Complete every checklist item first.");
 
-  await db.cleaningTask.update({
-    where: { id: taskId },
+  const { count } = await db.cleaningTask.updateMany({
+    where: { id: taskId, status: task.status },
     data: { status: CleaningStatus.COMPLETED, completedAt: new Date(), completionNote: note },
+  });
+  if (count === 0) throw new ConflictError("This cleaning task has just changed. Reload the page and try again.");
+  await notifyManagers(task.propertyId, {
+    type: "cleaning.completed",
+    title: "Cleaning ready to verify",
+    body: `${task.student?.name ?? "A student"} completed "${task.title}" at ${task.property.name}.`,
+    link: `/bo/cleaning/${task.id}`,
+    dedupeKey: `cleaning-completed:${task.id}`,
   });
 }
 
+// ------------------------------------------------------------------ Scheduler
+
+/** Turns are created a week ahead, which is what lets a reminder go out the day before. */
+const HORIZON_DAYS = 7;
+
+/**
+ * The next turn at the same local time. Monthly schedules aim for the same
+ * calendar day and use the last day of a shorter month.
+ */
+export function nextOccurrence(from: Date, frequency: CleaningFrequency, timeZone: string, dayOfMonth: number | null): Date {
+  const day = todayIn(timeZone, from);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(from);
+  let next: Date;
+  if (frequency === "MONTHLY") {
+    const month = addMonths(day, 1);
+    next = addDays(month, Math.min(dayOfMonth ?? day.getUTCDate(), endOfMonth(month).getUTCDate()) - 1);
+  } else next = addDays(day, frequency === "BIWEEKLY" ? 14 : 7);
+  return zonedDateTime(`${isoDate(next)}T${time}`, timeZone);
+}
+
+async function createTurns(schedule: CleaningSchedule, now: Date, timeZone: string, atLeastUntil?: Date) {
+  const until = new Date(Math.max(addDays(now, HORIZON_DAYS).getTime(), atLeastUntil?.getTime() ?? 0));
+  const today = zonedDateTime(`${isoDate(todayIn(timeZone, now))}T00:00`, timeZone);
+  let created = 0;
+  let due = schedule.nextDueAt;
+  while (due <= until) {
+    const once = schedule.frequency === "ONCE";
+    const next = once ? due : nextOccurrence(due, schedule.frequency, timeZone, schedule.dayOfMonth);
+    const turn = due;
+    const made = await db.$transaction(async (tx) => {
+      // Whoever moves nextDueAt forward creates the turn, so parallel runs never make two.
+      const claim = await tx.cleaningSchedule.updateMany({ where: { id: schedule.id, nextDueAt: turn, isActive: true }, data: once ? { isActive: false } : { nextDueAt: next } });
+      if (claim.count === 0) return null;
+      // Turns that went by while the job was not running are skipped: nobody could have done them.
+      if (turn < today && !atLeastUntil) return false;
+      await tx.cleaningTask.create({
+        data: {
+          scheduleId: schedule.id,
+          propertyId: schedule.propertyId,
+          roomId: schedule.roomId,
+          studentId: schedule.studentId,
+          createdById: schedule.createdById,
+          title: schedule.title,
+          instructions: schedule.instructions,
+          scheduledFor: turn,
+          status: schedule.studentId ? CleaningStatus.ASSIGNED : CleaningStatus.SCHEDULED,
+          checklist: { create: schedule.checklist.map((label, position) => ({ label, position })) },
+        },
+      });
+      return true;
+    });
+    if (made === null) break;
+    if (made) created++;
+    if (once) break;
+    due = next;
+  }
+  return created;
+}
+
 export async function generateDueCleaningTasks(now = new Date()) {
+  const { timeZone } = await getSettings();
   const schedules = await db.cleaningSchedule.findMany({
-    where: { isActive: true, frequency: { not: "ONCE" }, nextDueAt: { lte: now } },
+    where: { isActive: true, nextDueAt: { lte: addDays(now, HORIZON_DAYS) } },
+    include: { student: { select: { allocations: { select: { status: true } } } } },
   });
   let created = 0;
-  for (const s of schedules) {
-    const nextDue =
-      s.frequency === "WEEKLY" ? addDays(s.nextDueAt, 7) : s.frequency === "BIWEEKLY" ? addDays(s.nextDueAt, 14) : addMonths(s.nextDueAt, 1);
-    await db.$transaction([
-      db.cleaningTask.create({
-        data: {
-          scheduleId: s.id,
-          propertyId: s.propertyId,
-          roomId: s.roomId,
-          studentId: s.studentId,
-          title: s.title,
-          instructions: s.instructions,
-          scheduledFor: s.nextDueAt,
-          status: s.studentId ? CleaningStatus.ASSIGNED : CleaningStatus.SCHEDULED,
-          checklist: { create: s.checklist.map((label, position) => ({ label, position })) },
-        },
-      }),
-      db.cleaningSchedule.update({ where: { id: s.id }, data: { nextDueAt: nextDue } }),
-    ]);
-    created++;
+  let stopped = 0;
+  for (const { student, ...schedule } of schedules) {
+    // A student who has moved out has no more turns.
+    const stays = student?.allocations ?? [];
+    if (stays.some((a) => a.status === "ENDED") && !stays.some((a) => a.status === "ACTIVE" || a.status === "RESERVED")) {
+      await db.cleaningSchedule.update({ where: { id: schedule.id }, data: { isActive: false } });
+      stopped++;
+      continue;
+    }
+    created += await createTurns(schedule, now, timeZone);
   }
-  return { created };
+  return { created, stopped };
+}
+
+/** Flags turns whose day has passed without being done, and tells the property's managers once per turn. */
+export async function markMissedCleaning(now = new Date()) {
+  const { timeZone } = await getSettings();
+  const today = todayIn(timeZone, now);
+  const overdue = await db.cleaningTask.findMany({
+    where: { status: CleaningStatus.ASSIGNED, studentId: { not: null }, scheduledFor: { lt: zonedDateTime(`${isoDate(today)}T00:00`, timeZone) } },
+    include: { student: { select: { name: true } }, property: { select: { name: true } } },
+  });
+  let missed = 0;
+  for (const task of overdue) {
+    const { count } = await db.cleaningTask.updateMany({ where: { id: task.id, status: CleaningStatus.ASSIGNED }, data: { status: CleaningStatus.MISSED, missedReason: "Not completed by the scheduled day." } });
+    if (count === 0) continue;
+    missed++;
+    const recent = await db.cleaningTask.count({ where: { studentId: task.studentId, missedReason: { not: null }, scheduledFor: { gte: addDays(now, -60) } } });
+    await notifyManagers(task.propertyId, {
+      type: "cleaning.missed_alert",
+      title: recent > 1 ? `Cleaning missed again (${recent} in 60 days)` : "Cleaning missed",
+      body: `${task.student!.name} did not complete "${task.title}" at ${task.property.name}, due ${formatDate(todayIn(timeZone, task.scheduledFor))}.`,
+      link: `/bo/cleaning/${task.id}`,
+      dedupeKey: `cleaning-missed:${task.id}`,
+    });
+  }
+  return { missed };
 }

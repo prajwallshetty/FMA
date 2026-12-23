@@ -9,6 +9,9 @@ import type { AccessSubjectType, RoleName } from "@/generated/prisma/enums";
 const TABLES = [
   "AuditLog",
   "Notification",
+  "MessageLog",
+  "ReminderRule",
+  "MessageTemplate",
   "WebhookEvent",
   "JobRun",
   "RateLimitBucket",

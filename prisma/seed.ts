@@ -171,7 +171,7 @@ async function main() {
         data: {
           name,
           email,
-          phone: `+49 151 55500${String(i).padStart(2, "0")}`,
+          phone: `+4915155500${String(i).padStart(2, "0")}`,
           institution: institutions[i % institutions.length],
           courseOfStudy: ["Computer Science", "Medicine", "Law", "Economics"][i % 4],
           dateOfBirth: day(`200${i % 6}-0${(i % 8) + 1}-15`),

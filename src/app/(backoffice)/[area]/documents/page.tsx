@@ -76,7 +76,7 @@ export default async function DocumentsPage({ params, searchParams }: AreaProps)
                     {contracts.rows.map((c) => (
                       <tr key={c.id} className="border-b border-border last:border-0">
                         <td className="px-4 py-2.5">
-                          <Link href={`${base}/contracts/${c.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">
+                          <Link href={`${base}/contracts/${c.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">
                             {c.reference ?? c.agreement?.reference ?? c.id.slice(-8).toUpperCase()}
                           </Link>
                         </td>
@@ -115,7 +115,7 @@ export default async function DocumentsPage({ params, searchParams }: AreaProps)
                 {templates.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 text-sm last:border-0">
                     <div>
-                      <p className="font-medium text-[#10102F]">{t.name} <span className="text-xs text-muted-foreground">({titleCase(t.category)})</span></p>
+                      <p className="font-medium text-primary">{t.name} <span className="text-xs text-muted-foreground">({titleCase(t.category)})</span></p>
                       <p className="text-xs text-muted-foreground">{t.fileName ? `PDF: ${t.fileName}` : "Text template"}{t.description ? ` · ${t.description}` : ""}</p>
                     </div>
                     <ActionButton action={toggleTemplate} fields={{ id: t.id, isActive: String(!t.isActive) }} size="sm" variant="outline">

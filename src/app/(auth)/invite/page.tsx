@@ -16,7 +16,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
       <>
         <h1 className="text-lg font-semibold text-primary">Invitation unavailable</h1>
         <p className="mt-2 text-sm text-muted-foreground">{INVITATION_PROBLEMS[view.state]}</p>
-        <p className="mt-4 text-sm"><Link href="/login" className="text-brand hover:underline">Go to sign in</Link></p>
+        <p className="mt-4 text-sm"><Link href="/login" className="text-brand-ink hover:underline">Go to sign in</Link></p>
       </>
     );
   }

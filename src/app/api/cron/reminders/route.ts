@@ -1,0 +1,17 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { safeEqual } from "@/lib/auth/crypto";
+import { env } from "@/lib/env";
+import { runScheduledReminders } from "@/modules/messaging/reminders";
+
+export const maxDuration = 300;
+
+// Call this every hour (any scheduler that can send a Bearer header works).
+// Each reminder is sent once at its configured local time; running it more often
+// than that, or twice at once, never produces a duplicate.
+export async function GET(request: NextRequest) {
+  const secret = env("CRON_SECRET");
+  if (!secret || !safeEqual(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return NextResponse.json(await runScheduledReminders());
+}

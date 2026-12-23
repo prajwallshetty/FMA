@@ -1,15 +1,17 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { SectionTabs } from "@/components/layout/section-tabs";
 import { backOffice } from "@/lib/backoffice";
 
 const TABS = [
-  ["General & App Form", ""],
-  ["Users", "/users"],
-  ["Invitations", "/invitations"],
-  ["Roles", "/roles"],
-  ["Integrations", "/integrations"],
-  ["Audit log", "/audit"],
+  { label: "General", href: "/admin/settings" },
+  { label: "Users", href: "/admin/settings/users" },
+  { label: "Invitations", href: "/admin/settings/invitations" },
+  { label: "Roles", href: "/admin/settings/roles" },
+  { label: "Reminders", href: "/admin/settings/reminders" },
+  { label: "WhatsApp", href: "/admin/settings/whatsapp" },
+  { label: "Integrations", href: "/admin/settings/integrations" },
+  { label: "Audit log", href: "/admin/settings/audit" },
 ];
 
 export default async function SettingsLayout({ children, params }: { children: ReactNode; params: Promise<{ area: string }> }) {
@@ -17,13 +19,7 @@ export default async function SettingsLayout({ children, params }: { children: R
   if (area !== "admin") notFound();
   return (
     <>
-      <nav aria-label="Settings" className="mb-4 flex flex-wrap gap-1 border-b border-border">
-        {TABS.map(([label, path]) => (
-          <Link key={label} href={`/admin/settings${path}`} className="px-3 py-2 text-sm text-muted-foreground hover:text-[#10102F]">
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <SectionTabs label="Settings" tabs={TABS} />
       {children}
     </>
   );

@@ -51,6 +51,11 @@ export const createSchedule = action(
   },
 );
 
+export const setScheduleActive = action({ schema: z.object({ id, active: z.enum(["true", "false"]) }), permission: "cleaning.manage" }, async (input, actor) => {
+  await service.setCleaningScheduleActive(actor, input.id, input.active === "true");
+  return input.active === "true" ? "Schedule resumed." : "Schedule paused. No new turns will be created.";
+});
+
 export const assignStudent = action({ schema: z.object({ id, studentId: id }), permission: "cleaning.manage" }, async (input, actor) => {
   await service.assignCleaningStudent(actor, input.id, input.studentId);
   return "Student assigned to cleaning task.";

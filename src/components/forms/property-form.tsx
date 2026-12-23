@@ -22,6 +22,7 @@ type Values = Partial<{
   depositAmount: number;
   amenities: string[];
   isListed: boolean;
+  timeZone: string | null;
 }>;
 
 export function PropertyForm({
@@ -52,6 +53,7 @@ export function PropertyForm({
       <Field name="rentDetails" label="Rent details summary" defaultValue={values?.rentDetails} placeholder="e.g. Bills & Wi-Fi included" />
       <Field name="latitude" label="Latitude" defaultValue={values?.latitude} hint="Optional" />
       <Field name="longitude" label="Longitude" defaultValue={values?.longitude} hint="Optional" />
+      <Field name="timeZone" label="Time zone" defaultValue={values?.timeZone} hint="Optional. Reminders use this property's local time, for example Europe/Berlin. Empty uses the organization time zone." className="sm:col-span-2" />
       <Field name="amenities" label="Facilities" defaultValue={values?.amenities?.join(", ")} hint="Separate with commas" className="sm:col-span-2" />
       <Field name="description" label="Description" rows={4} defaultValue={values?.description} className="sm:col-span-2" />
       <CheckField name="isListed" label="Available on public application form" defaultChecked={values?.isListed ?? true} />

@@ -4,7 +4,7 @@ import { isoDate, todayIn } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
 import { closeAllocation } from "@/modules/allocations/service";
-import { generateDueCleaningTasks } from "@/modules/cleaning/service";
+import { generateDueCleaningTasks, markMissedCleaning } from "@/modules/cleaning/service";
 import { expireContracts } from "@/modules/contracts/service";
 import { expireInvitations } from "@/modules/invitations/service";
 import { deliverNotifications } from "@/modules/notifications/service";
@@ -24,6 +24,8 @@ async function cleanup() {
     db.authToken.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.portalVerification.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.rateLimitBucket.deleteMany({ where: { resetAt: { lt: now } } }),
+    // The reminder job runs hourly; a month of its runs is plenty to diagnose with.
+    db.jobRun.deleteMany({ where: { job: "send-reminders", startedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
   ]);
   return { sessions: sessions.count, tokens: tokens.count, verifications: accessTokens.count, buckets: buckets.count };
 }
@@ -33,6 +35,7 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "generate-invoices": (today) => generateInvoices(today),
   "process-overdue": processOverdue,
   "generate-cleaning": () => generateDueCleaningTasks(),
+  "mark-missed-cleaning": () => markMissedCleaning(),
   "expire-contracts": () => expireContracts(),
   "expire-invitations": () => expireInvitations(),
   "deliver-notifications": () => deliverNotifications(500),
@@ -69,4 +72,7 @@ export async function runDailyJobs(options: { force?: boolean } = {}) {
   return results;
 }
 
-export const recentJobRuns = () => db.jobRun.findMany({ orderBy: { startedAt: "desc" }, take: 12 });
+export const recentJobRuns = () => Promise.all([
+  db.jobRun.findMany({ where: { job: { not: "send-reminders" } }, orderBy: { startedAt: "desc" }, take: 12 }),
+  db.jobRun.findMany({ where: { job: "send-reminders" }, orderBy: { startedAt: "desc" }, take: 3 }),
+]).then(([daily, hourly]) => [...hourly, ...daily]);

@@ -9,7 +9,7 @@ import { authenticate, changePassword, requestPasswordReset, resetPassword } fro
 import { setUserActive } from "@/modules/users/service";
 import { makeActor, resetDatabase } from "../helpers";
 
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 const mails = () => {
   try {
     return readFileSync(MAIL, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));

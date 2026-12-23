@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ShieldAlert } from "lucide-react";
-import { ActionForm, CheckField, Field } from "@/components/forms/form";
+import { ActionForm, ConsentField, Field } from "@/components/forms/form";
 import { EmptyState, Facts, Kpi, KpiGrid, Panel } from "@/components/layout/page";
 import { PortalVerificationButton } from "@/components/layout/portal-verification-box";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -27,7 +27,7 @@ function InvalidPortal({ state }: { state: "invalid" | "expired" | "revoked" }) 
         <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-danger-soft text-destructive">
           <ShieldAlert className="size-5" />
         </div>
-        <h1 className="text-lg font-bold text-[#10102F]">Link Unavailable</h1>
+        <h1 className="text-lg font-bold text-primary">Link Unavailable</h1>
         <p className="mt-2 text-sm text-muted-foreground">{msg}</p>
       </Panel>
     </main>
@@ -52,11 +52,11 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/fma-logo.svg" alt={settings.organizationName} className="size-9 rounded-lg" />
             <div>
-              <p className="text-sm font-bold text-[#10102F]">{settings.organizationName}</p>
+              <p className="text-sm font-bold text-primary">{settings.organizationName}</p>
               <p className="text-xs text-muted-foreground">Landlord Portal · {landlord.companyName ?? landlord.contactName}</p>
             </div>
           </div>
-          <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-[#10102F]">
+          <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-primary">
             {data.properties.length} Assigned {data.properties.length === 1 ? "Property" : "Properties"}
           </span>
         </div>
@@ -104,7 +104,7 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                           <tbody>
                             {p.rooms.map((room) => (
                               <tr key={room.id} className="border-b border-border last:border-0">
-                                <td className="px-3 py-2 font-medium text-[#10102F]">Room {room.roomNumber}</td>
+                                <td className="px-3 py-2 font-medium text-primary">Room {room.roomNumber}</td>
                                 <td className="px-3 py-2">{titleCase(room.type)}</td>
                                 <td className="px-3 py-2"><StatusBadge status={room.status} /></td>
                                 <td className="tabular px-3 py-2 text-right">{formatMoney(room.monthlyRent, data.currency)}</td>
@@ -143,7 +143,7 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                   {data.payments.map((pay) => (
                     <li key={pay.id} className="flex items-center justify-between border-b border-border px-4 py-2.5 text-sm last:border-0">
                       <span>
-                        <span className="font-medium text-[#10102F]">{pay.invoice.property.name}</span> · {pay.invoice.number}
+                        <span className="font-medium text-primary">{pay.invoice.property.name}</span> · {pay.invoice.number}
                         <span className="block text-xs text-muted-foreground">{formatDate(pay.paidAt)}</span>
                       </span>
                       <span className="tabular font-semibold text-success">{formatMoney(pay.amount, pay.currency)}</span>
@@ -161,7 +161,7 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                   {data.invoices.map((inv) => (
                     <li key={inv.id} className="flex items-center justify-between border-b border-border px-4 py-2.5 text-sm last:border-0">
                       <span>
-                        <span className="font-medium text-[#10102F]">{inv.number}</span> · {inv.property.name}
+                        <span className="font-medium text-primary">{inv.number}</span> · {inv.property.name}
                         <span className="block text-xs text-muted-foreground">Due {formatDate(inv.dueDate)}</span>
                       </span>
                       <span className="flex items-center gap-2">
@@ -193,24 +193,24 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                   >
                     {doc && (isLandlordAgreement || doc.category === "LANDLORD_AGREEMENT") && (
                       <div className="mb-4 flex gap-4 text-sm">
-                        <a href={`/api/portal/landlord/${token}/documents/${doc.id}/download?inline=1`} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
+                        <a href={`/api/portal/landlord/${token}/documents/${doc.id}/download?inline=1`} target="_blank" rel="noreferrer" className="font-medium text-brand-ink hover:underline">
                           View PDF
                         </a>
-                        <a href={`/api/portal/landlord/${token}/documents/${doc.id}/download`} className="font-medium text-[#10102F] hover:underline">
+                        <a href={`/api/portal/landlord/${token}/documents/${doc.id}/download`} className="font-medium text-primary hover:underline">
                           Download PDF
                         </a>
                       </div>
                     )}
                     {canSign ? (
                       <div className="space-y-3 rounded-xl border border-brand/25 bg-secondary/20 p-4">
-                        <p className="text-sm font-semibold text-[#10102F]">Electronic Signature Verification Required</p>
+                        <p className="text-sm font-semibold text-primary">Electronic Signature Verification Required</p>
                         <PortalVerificationButton token={token} subjectType={AccessSubjectType.LANDLORD} purpose={`SIGN_${c.id}`} />
                         <ActionForm action={signLandlordAgreement} submit="Verify & Sign Agreement" className="sm:grid-cols-2">
                           <input type="hidden" name="token" value={token} />
                           <input type="hidden" name="contractId" value={c.id} />
                           <Field name="verificationCode" label="6-digit verification code" placeholder="123456" required />
                           <Field name="signatureText" label="Full name (electronic signature)" defaultValue={landlord.contactName} required />
-                          <CheckField name="agreeTerms" label="I agree to the terms of this landlord agreement." />
+                          <ConsentField name="agreeTerms" label="I agree to the terms of this landlord agreement." required />
                         </ActionForm>
                       </div>
                     ) : (
@@ -239,7 +239,7 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                   {data.maintenance.map((m) => (
                     <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                       <div>
-                        <p className="font-semibold text-[#10102F]">{m.title}</p>
+                        <p className="font-semibold text-primary">{m.title}</p>
                         <p className="text-xs text-muted-foreground">
                           {m.property.name}{m.room ? `, Room ${m.room.roomNumber}` : ""} · {titleCase(m.category)} · {formatDateTime(m.createdAt)}
                         </p>
@@ -265,10 +265,10 @@ export default async function LandlordPortalPage({ params }: { params: Promise<{
                   {data.documents.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
                       <div>
-                        <p className="font-medium text-[#10102F]">{d.title}</p>
+                        <p className="font-medium text-primary">{d.title}</p>
                         <p className="text-xs text-muted-foreground">{titleCase(d.category)} · v{d.currentVersion}</p>
                       </div>
-                      <a href={`/api/portal/landlord/${token}/documents/${d.id}/download`} className="text-brand hover:underline">
+                      <a href={`/api/portal/landlord/${token}/documents/${d.id}/download`} className="text-brand-ink hover:underline">
                         Download
                       </a>
                     </li>

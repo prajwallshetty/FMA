@@ -47,7 +47,7 @@ export default async function PropertyPage({ params }: RecordProps) {
           <Facts
             items={[
               ["Type", titleCase(p.type)],
-              ["Landlord", <Link key="l" className="text-brand hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>],
+              ["Landlord", <Link key="l" className="text-brand-ink hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>],
               ["Public Availability", p.isListed ? "Listed on application form" : "Hidden"],
               ["Monthly rates", p.rent ? `${formatMoney(p.rent.min)} – ${formatMoney(p.rent.max)}` : null],
               ["Standard deposit", p.depositAmount ? formatMoney(p.depositAmount) : null],
@@ -69,7 +69,7 @@ export default async function PropertyPage({ params }: RecordProps) {
                 <li key={room.id} className="border-b border-border px-4 py-3 last:border-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-[#10102F]">Room {room.roomNumber} <span className="font-normal text-muted-foreground">· {titleCase(room.type)} · {formatMoney(room.monthlyRent)}/month</span></p>
+                      <p className="text-sm font-medium text-primary">Room {room.roomNumber} <span className="font-normal text-muted-foreground">· {titleCase(room.type)} · {formatMoney(room.monthlyRent)}/month</span></p>
                       <StatusBadge status={eff} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
@@ -77,7 +77,7 @@ export default async function PropertyPage({ params }: RecordProps) {
                         {room.status === "MAINTENANCE" ? "Mark Available" : "Maintenance"}
                       </ActionButton>
                       <details className="relative">
-                        <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand hover:bg-muted">Edit</summary>
+                        <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand-ink hover:bg-muted">Edit</summary>
                         <div className="absolute right-0 z-10 mt-1 w-72 rounded-md border border-border bg-card p-3 shadow-md">
                           <ActionForm action={updateRoom} submit="Save room">
                             <input type="hidden" name="id" value={room.id} />

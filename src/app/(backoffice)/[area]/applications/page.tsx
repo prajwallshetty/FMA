@@ -57,7 +57,7 @@ export default async function ApplicationsPage({ params, searchParams }: AreaPro
             emptyTitle="No applications yet"
             emptyDescription="Share the public /apply form with prospective students."
             columns={[
-              { key: "student", label: "Student", render: (a) => <Link href={`${base}/applications/${a.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">{a.student.name}</Link> },
+              { key: "student", label: "Student", render: (a) => <Link href={`${base}/applications/${a.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">{a.student.name}</Link> },
               { key: "property", label: "Property", hideOnMobile: true, render: (a) => a.property?.name ?? a.preferredLocation ?? "—" },
               { key: "moveIn", label: "Move-in", sortKey: "moveIn", hideOnMobile: true, render: (a) => formatDate(a.moveInDate) },
               { key: "status", label: "Status", render: (a) => <StatusBadge status={a.status} /> },

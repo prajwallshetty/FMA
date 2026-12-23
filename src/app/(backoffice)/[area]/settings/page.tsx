@@ -53,7 +53,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
                     const locked = f.key === "name" || f.key === "email";
                     return (
                       <tr key={f.key} className="border-b border-border last:border-0">
-                        <td className="px-3 py-2 font-medium text-[#10102F]">{f.label} {locked && <span className="text-xs text-muted-foreground">(Always required)</span>}</td>
+                        <td className="px-3 py-2 font-medium text-primary">{f.label} {locked && <span className="text-xs text-muted-foreground">(Always required)</span>}</td>
                         <td className="px-3 py-2 text-center">
                           <input type="checkbox" name="enabled[]" value={f.key} defaultChecked={f.enabled} disabled={locked} />
                         </td>

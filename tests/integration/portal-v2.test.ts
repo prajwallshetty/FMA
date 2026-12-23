@@ -21,7 +21,7 @@ import { createDocumentTemplate } from "@/modules/documents/service";
 import { approvedApplication, makeWorld, resetDatabase, term } from "../helpers";
 
 type World = Awaited<ReturnType<typeof makeWorld>>;
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 const rawToken = (link: { path: string }) => link.path.split("/").pop()!;
 
 describe("FMA V2 unique links, OTP verification, public /apply & check-in/out", () => {

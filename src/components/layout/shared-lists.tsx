@@ -55,7 +55,7 @@ export async function DocumentsPanel({ actor, params, basePath, linkOptions }: {
           filters={[{ name: "category", label: "Category", options: enumOptions(DocumentCategory, titleCase) }]}
           emptyTitle="No documents yet"
           columns={[
-            { key: "title", label: "Document", render: (d) => <span className="font-medium text-[#10102F]">{d.title}</span> },
+            { key: "title", label: "Document", render: (d) => <span className="font-medium text-primary">{d.title}</span> },
             { key: "category", label: "Category", hideOnMobile: true, render: (d) => titleCase(d.category) },
             { key: "about", label: "Linked to", hideOnMobile: true, render: (d) => d.student?.name ?? d.property?.name ?? d.landlord?.contactName ?? "—" },
             { key: "version", label: "Version", align: "right", hideOnMobile: true, render: (d) => `v${d.currentVersion}` },
@@ -70,7 +70,7 @@ export async function DocumentsPanel({ actor, params, basePath, linkOptions }: {
                   <a aria-label={`Download ${d.title}`} href={`/api/documents/${d.id}/download`} className="rounded p-1.5 text-muted-foreground hover:bg-muted"><Download className="size-4" /></a>
                   {canWrite && (
                     <details className="relative">
-                      <summary className="cursor-pointer rounded px-1.5 py-1 text-xs text-brand hover:bg-muted">New version</summary>
+                      <summary className="cursor-pointer rounded px-1.5 py-1 text-xs text-brand-ink hover:bg-muted">New version</summary>
                       <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
                         <ActionForm action={uploadVersion} submit="Upload" reset>
                           <input type="hidden" name="id" value={d.id} />
@@ -105,7 +105,7 @@ export async function NotificationsPanel({ actor, params, basePath }: { actor: A
               <li key={n.id} className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-0">
                 <span aria-label={n.readAt ? "Read" : "Unread"} className={`mt-1.5 size-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-brand"}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[#10102F]">{n.link ? <Link href={n.link} className="hover:underline">{n.title}</Link> : n.title}</p>
+                  <p className="text-sm font-medium text-primary">{n.link ? <Link href={n.link} className="hover:underline">{n.title}</Link> : n.title}</p>
                   <p className="whitespace-pre-line text-sm text-muted-foreground">{n.body}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{formatDateTime(n.createdAt)}</p>
                 </div>
@@ -159,7 +159,7 @@ export function PropertyMap({ name, address }: { name: string; address: string }
     <div className="space-y-2">
       {key && <iframe title={`Map of ${name}`} className="h-56 w-full rounded-md border border-border" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps/embed/v1/place?key=${key}&q=${query}`} />}
       <p className="text-sm">{address}</p>
-      <a className="text-sm text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${query}`}>Get directions in Google Maps</a>
+      <a className="text-sm text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${query}`}>Get directions in Google Maps</a>
     </div>
   );
 }

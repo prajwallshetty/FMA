@@ -261,6 +261,33 @@ enum NotificationStatus {
   SKIPPED
 }
 
+// SIMULATED means test mode: the message was recorded but never left the system.
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+  SIMULATED
+}
+
+enum ReminderKind {
+  RENT_BEFORE
+  RENT_DUE
+  RENT_OVERDUE
+  CLEANING_BEFORE
+  CLEANING_DUE
+  CLEANING_MISSED
+  HEATER
+  CHECKIN
+  CHECKOUT
+  AGREEMENT_SIGNING
+  AGREEMENT_EXPIRING
+  DOCUMENT_MISSING
+  CUSTOM
+}
+
 enum WebhookStatus {
   RECEIVED
   PROCESSED
@@ -373,14 +400,14 @@ model ManagerPermissions {
 }
 
 model Session {
-  id               String    @id @default(cuid())
-  userId           String
-  tokenHash        String    @unique
-  expiresAt        DateTime  @db.Timestamptz(3)
-  lastSeenAt       DateTime  @default(now()) @db.Timestamptz(3)
-  ipAddress        String?
-  userAgent        String?
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -481,6 +508,8 @@ model Student {
   email             String        @unique
   phone             String?
   whatsappOptIn     Boolean       @default(false)
+  // When consent was given. Cleared when the student opts out.
+  whatsappOptInAt   DateTime?     @db.Timestamptz(3)
   status            StudentStatus @default(REGISTERED)
   dateOfBirth       DateTime?     @db.Date
   nationality       String?
@@ -515,6 +544,7 @@ model Student {
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
   notifications     Notification[]
+  messages          MessageLog[]
 
   @@index([status])
   @@index([name])
@@ -582,6 +612,8 @@ model Property {
   depositAmount Int          @default(0)
   amenities     String[]
   isListed      Boolean      @default(true)
+  // IANA zone for scheduling messages about this property. Empty = organization zone.
+  timeZone      String?
   archivedAt    DateTime?    @db.Timestamptz(3)
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
@@ -976,6 +1008,8 @@ model CleaningSchedule {
   instructions String?
   frequency    CleaningFrequency @default(WEEKLY)
   nextDueAt    DateTime          @db.Timestamptz(3)
+  // The calendar day a monthly schedule aims for, so 31 January returns to the 31st after February.
+  dayOfMonth   Int?
   checklist    String[]
   isActive     Boolean           @default(true)
   createdById  String?
@@ -1023,6 +1057,8 @@ model CleaningTask {
   checklist  CleaningChecklist[]
   photos     CleaningPhoto[]
 
+  // One task per turn, however often the generator runs.
+  @@unique([scheduleId, scheduledFor])
   @@index([studentId, status])
   @@index([propertyId, status])
   @@index([scheduledFor])
@@ -1157,27 +1193,27 @@ model CheckIn {
 }
 
 model CheckOut {
-  id                    String    @id @default(cuid())
-  allocationId          String    @unique
+  id                    String     @id @default(cuid())
+  allocationId          String     @unique
   studentId             String
   propertyId            String
   roomId                String
   bedId                 String
-  checkOutDate          DateTime  @db.Date
+  checkOutDate          DateTime   @db.Date
   roomInspection        String
-  inventoryVerification Json      @default("[]")
+  inventoryVerification Json       @default("[]")
   damages               String?
-  damageCost            Int       @default(0)
-  cleaningVerified      Boolean   @default(false)
+  damageCost            Int        @default(0)
+  cleaningVerified      Boolean    @default(false)
   cleaningNotes         String?
-  depositDeductions     Int       @default(0)
-  refundAmount          Int       @default(0)
+  depositDeductions     Int        @default(0)
+  refundAmount          Int        @default(0)
   settlementNotes       String?
   roomStatusAfter       RoomStatus @default(AVAILABLE)
-  completedAt           DateTime? @db.Timestamptz(3)
+  completedAt           DateTime?  @db.Timestamptz(3)
   conductedById         String?
-  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  createdAt             DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime   @updatedAt @db.Timestamptz(3)
 
   allocation  RoomAllocation    @relation(fields: [allocationId], references: [id], onDelete: Restrict)
   student     Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
@@ -1366,4 +1402,79 @@ model JobRun {
 
   @@unique([job, periodKey])
   @@index([startedAt])
+}
+
+// ---------------------------------------------------------------- Messaging
+
+// Wording for a message. `whatsappTemplateName` is the name approved with the
+// WhatsApp Business Platform; live sending outside the 24-hour window must use it.
+model MessageTemplate {
+  id                   String        @id @default(cuid())
+  key                  String        @unique
+  name                 String
+  kind                 ReminderKind?
+  body                 String
+  language             String        @default("en")
+  whatsappTemplateName String?
+  whatsappApproved     Boolean       @default(false)
+  updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+
+  rules ReminderRule[]
+}
+
+// One automated reminder. `offsetDays` is relative to the event: -7 means seven
+// days before, 0 the day itself, 3 three days after.
+model ReminderRule {
+  id              String       @id @default(cuid())
+  kind            ReminderKind
+  name            String
+  enabled         Boolean      @default(true)
+  offsetDays      Int          @default(0)
+  sendTime        String       @default("09:00")
+  repeatEveryDays Int?
+  propertyIds     String[]
+  studentIds      String[]
+  templateKey     String
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  template MessageTemplate @relation(fields: [templateKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+  messages MessageLog[]
+
+  @@index([kind, enabled])
+}
+
+// Every message the system tries to send, automated or manual. The unique
+// dedupeKey is what stops a reminder going out twice.
+model MessageLog {
+  id                String              @id @default(cuid())
+  ruleId            String?
+  studentId         String?
+  userId            String?
+  channel           NotificationChannel @default(WHATSAPP)
+  kind              ReminderKind?
+  templateKey       String?
+  toAddress         String?
+  body              String
+  status            MessageStatus       @default(QUEUED)
+  provider          String?
+  providerMessageId String?
+  error             String?
+  attempts          Int                 @default(0)
+  dedupeKey         String              @unique
+  scheduledFor      DateTime            @db.Timestamptz(3)
+  sentAt            DateTime?           @db.Timestamptz(3)
+  deliveredAt       DateTime?           @db.Timestamptz(3)
+  readAt            DateTime?           @db.Timestamptz(3)
+  createdById       String?
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+
+  rule    ReminderRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  student Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
+  @@index([studentId, createdAt])
+  @@index([providerMessageId])
+  @@index([createdAt])
 }

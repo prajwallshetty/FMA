@@ -37,7 +37,7 @@ export default async function RoomsPage({ params, searchParams }: AreaProps) {
           emptyTitle="No rooms yet"
           emptyDescription="Open a property to add its rooms and beds."
           columns={[
-            { key: "room", label: "Room", render: (r) => <Link href={`${base}/properties/${r.property.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">{r.roomNumber}</Link> },
+            { key: "room", label: "Room", render: (r) => <Link href={`${base}/properties/${r.property.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">{r.roomNumber}</Link> },
             { key: "property", label: "Property", render: (r) => <Link href={`${base}/properties/${r.property.id}`} className="hover:underline">{r.property.name}</Link> },
             { key: "type", label: "Type", hideOnMobile: true, render: (r) => titleCase(r.type) },
             { key: "beds", label: "Beds", align: "right", hideOnMobile: true, render: (r) => r.stats.beds },

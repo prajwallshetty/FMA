@@ -55,7 +55,7 @@ export default async function ManagersPage({ params, searchParams }: AreaProps) 
           searchPlaceholder="Search managers or admins"
           filters={[{ name: "role", label: "Role", options: roles }]}
           columns={[
-            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-[#10102F]">{u.name}</span> },
+            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-primary">{u.name}</span> },
             { key: "email", label: "Email", sortKey: "email", hideOnMobile: true, render: (u) => u.email },
             { key: "role", label: "Role", render: (u) => titleCase(u.roles[0]?.role.name ?? "") },
             {
@@ -75,7 +75,7 @@ export default async function ManagersPage({ params, searchParams }: AreaProps) 
               render: (u) =>
                 u.id !== actor.userId && (
                   <details className="relative">
-                    <summary className="cursor-pointer text-xs font-medium text-brand">Manage</summary>
+                    <summary className="cursor-pointer text-xs font-medium text-brand-ink">Manage</summary>
                     <div className="absolute right-0 z-20 mt-1 grid w-80 gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-lg">
                       <ActionForm action={setRole} submit="Change role">
                         <input type="hidden" name="id" value={u.id} />
@@ -87,7 +87,7 @@ export default async function ManagersPage({ params, searchParams }: AreaProps) 
                           <ActionForm action={setProperties} submit="Save properties">
                             <input type="hidden" name="id" value={u.id} />
                             <fieldset className="grid gap-1 text-xs">
-                              <legend className="mb-1 font-semibold text-[#10102F]">Assigned properties</legend>
+                              <legend className="mb-1 font-semibold text-primary">Assigned properties</legend>
                               {properties.map((p) => (
                                 <label key={p.id} className="flex items-center gap-2">
                                   <input type="checkbox" name="properties[]" value={p.id} defaultChecked={u.propertyAssignments.some((a) => a.property.id === p.id)} />
@@ -101,7 +101,7 @@ export default async function ManagersPage({ params, searchParams }: AreaProps) 
                             <input type="hidden" name="id" value={u.id} />
                             <input type="hidden" name="permissions[]" value="" />
                             <fieldset className="grid max-h-48 gap-1 overflow-y-auto text-xs">
-                              <legend className="mb-1 font-semibold text-[#10102F]">Manager permission overrides</legend>
+                              <legend className="mb-1 font-semibold text-primary">Manager permission overrides</legend>
                               {matrix.permissions.map((p) => {
                                 const override = u.managerPermissions.find((mp) => mp.permissionId === p.id);
                                 const checked = override ? override.granted : managerBaseSet.has(p.id);

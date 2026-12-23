@@ -119,7 +119,7 @@ export default async function CheckInOutPage({ params }: AreaProps) {
                 {checkIns.map((ci) => (
                   <li key={ci.id} className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#10102F]">{ci.student.name}</span>
+                      <span className="font-semibold text-primary">{ci.student.name}</span>
                       <StatusBadge status={ci.acknowledgedByStudent ? "VERIFIED" : "PENDING"} label={ci.acknowledgedByStudent ? "Acknowledged" : "Awaiting Ack"} />
                     </div>
                     <p className="text-xs text-muted-foreground">{ci.property.name}, Room {ci.room.roomNumber} ({ci.bed.label}) · {formatDate(ci.checkInDate)}</p>
@@ -139,12 +139,12 @@ export default async function CheckInOutPage({ params }: AreaProps) {
                 {checkOuts.map((co) => (
                   <li key={co.id} className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#10102F]">{co.student.name}</span>
+                      <span className="font-semibold text-primary">{co.student.name}</span>
                       <StatusBadge status={co.roomStatusAfter} />
                     </div>
                     <p className="text-xs text-muted-foreground">{co.property.name}, Room {co.room.roomNumber} · {formatDate(co.checkOutDate)}</p>
                     <p className="text-xs">{co.roomInspection}</p>
-                    <p className="text-xs font-medium text-[#10102F]">
+                    <p className="text-xs font-medium text-primary">
                       Deductions: {formatMoney(co.depositDeductions)} · Refund: {formatMoney(co.refundAmount)} · Cleaning: {co.cleaningVerified ? "Verified" : "Unverified"}
                     </p>
                     {co.photos.length > 0 && <PhotoGrid kind="inspection" photos={co.photos.map((p) => ({ id: p.id, label: p.caption ?? "Check-out" }))} />}

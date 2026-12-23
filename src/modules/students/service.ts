@@ -1,7 +1,9 @@
 import "server-only";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
-import { ConflictError, NotFoundError } from "@/lib/errors";
+import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
+import { normalizePhone } from "@/lib/phone";
+import { whatsappConfig } from "@/modules/messaging/service";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { studentScope } from "@/lib/permissions/scope";
@@ -80,7 +82,7 @@ export async function createStudent(actor: Actor, input: { name: string; email: 
   if (await db.student.findUnique({ where: { email } })) {
     throw new ConflictError("A student with that email address already exists.");
   }
-  const student = await db.student.create({ data: { ...input, email } });
+  const student = await db.student.create({ data: { ...input, email, phone: await checkedPhone(input.phone) } });
   await audit(actor, { action: "student.created", entityType: "Student", entityId: student.id });
   const link = await generateAccessLink(actor, { subjectType: AccessSubjectType.STUDENT, subjectId: student.id, sendEmail: true });
   return { ...student, link };
@@ -90,7 +92,9 @@ export async function updateStudent(actor: Actor, id: string, input: { name?: st
   assertCan(actor, "students.write");
   const student = await db.student.findFirst({ where: { AND: [{ id }, studentScope(actor)] } });
   if (!student) throw new NotFoundError();
-  await db.student.update({ where: { id }, data: input });
+  const contact = await contactChange(student, input);
+  await db.student.update({ where: { id }, data: { ...input, ...contact.data } });
+  if (contact.consent) await audit(actor, { action: contact.consent, entityType: "Student", entityId: id });
   await audit(actor, { action: "student.updated", entityType: "Student", entityId: id });
 }
 
@@ -101,4 +105,24 @@ export async function studentOptions(actor: Actor) {
     orderBy: { name: "asc" },
     take: 500,
   });
+}
+
+// Phone numbers are stored in international form so WhatsApp can use them.
+// Empty is fine; something that is not a number is rejected with a reason.
+export async function checkedPhone(raw: string | null | undefined) {
+  if (!raw?.trim()) return null;
+  const result = normalizePhone(raw, (await whatsappConfig()).defaultCountryCode);
+  if (!result.ok) throw new DomainError(result.reason, { phone: result.reason });
+  return result.e164;
+}
+
+/** Phone and WhatsApp consent, for staff and portal edits alike. Consent is dated when given and cleared when withdrawn. */
+export async function contactChange(before: { whatsappOptIn: boolean; whatsappOptInAt: Date | null }, input: { phone?: string; whatsappOptIn?: boolean }) {
+  const phone = await checkedPhone(input.phone);
+  if (input.whatsappOptIn && !phone) throw new DomainError("Add a valid phone number before turning on WhatsApp.", { phone: "A phone number is needed for WhatsApp." });
+  const changed = input.whatsappOptIn !== undefined && input.whatsappOptIn !== before.whatsappOptIn;
+  return {
+    data: { phone, ...(changed ? { whatsappOptIn: input.whatsappOptIn, whatsappOptInAt: input.whatsappOptIn ? new Date() : null } : {}) },
+    consent: changed ? (input.whatsappOptIn ? "student.whatsapp_consent_given" : "student.whatsapp_consent_withdrawn") : null,
+  };
 }

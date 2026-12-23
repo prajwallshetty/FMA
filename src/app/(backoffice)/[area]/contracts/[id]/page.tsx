@@ -67,7 +67,7 @@ export default async function ContractPage({ params }: RecordProps) {
               {c.signatures.map((s) => (
                 <li key={s.id} className="p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#10102F]">{s.signerName} ({titleCase(s.signerType)})</span>
+                    <span className="font-semibold text-primary">{s.signerName} ({titleCase(s.signerType)})</span>
                     <StatusBadge status={s.status} />
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -84,7 +84,7 @@ export default async function ContractPage({ params }: RecordProps) {
           <ul className="space-y-1 text-sm">
             {c.documents.map((d) => (
               <li key={d.id}>
-                <a className="text-brand hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a>{" "}
+                <a className="text-brand-ink hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a>{" "}
                 <span className="text-muted-foreground">v{d.currentVersion}</span>
               </li>
             ))}

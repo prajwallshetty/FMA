@@ -82,7 +82,7 @@ export function AccessLinkControls({
       </div>
       {generatedUrl && (
         <div className="rounded-lg border border-brand/30 bg-secondary/40 p-3">
-          <p className="mb-1.5 text-xs font-medium text-[#10102F]">
+          <p className="mb-1.5 text-xs font-medium text-primary">
             Copy this secure link now (for security, only its SHA-256 hash is stored in the database):
           </p>
           <div className="flex gap-2">

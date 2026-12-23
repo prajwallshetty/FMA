@@ -12,7 +12,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/fma-logo.svg" alt="Find Me Accommodation" className="size-9 rounded-lg shadow-sm" />
         <div>
-          <p className="text-base font-bold tracking-tight text-[#10102F]">Find Me Accommodation</p>
+          <p className="text-base font-bold tracking-tight text-primary">Find Me Accommodation</p>
           <p className="text-xs text-muted-foreground">The Right Provider</p>
         </div>
       </div>

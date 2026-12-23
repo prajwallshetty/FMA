@@ -40,7 +40,7 @@ export default async function UsersPage({ params, searchParams }: AreaProps) {
           searchPlaceholder="Search users"
           filters={[{ name: "role", label: "Role", options: roles }]}
           columns={[
-            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-[#10102F]">{u.name}</span> },
+            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-primary">{u.name}</span> },
             { key: "email", label: "Email", sortKey: "email", hideOnMobile: true, render: (u) => u.email },
             { key: "role", label: "Role", render: (u) => titleCase(u.roles[0]?.role.name ?? "") },
             {
@@ -59,7 +59,7 @@ export default async function UsersPage({ params, searchParams }: AreaProps) {
               align: "right",
               render: (u) => u.id !== actor.userId && (
                 <details className="relative">
-                  <summary className="cursor-pointer text-xs text-brand">Manage</summary>
+                  <summary className="cursor-pointer text-xs text-brand-ink">Manage</summary>
                   <div className="absolute right-0 z-10 mt-1 grid w-72 gap-3 rounded-md border border-border bg-card p-3 text-left shadow-md">
                     <ActionForm action={setRole} submit="Change role">
                       <input type="hidden" name="id" value={u.id} />

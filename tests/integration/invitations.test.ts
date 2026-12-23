@@ -12,7 +12,7 @@ import { createStudent } from "@/modules/students/service";
 import { createUser, revokeSessions } from "@/modules/users/service";
 import { makeActor, makeWorld, resetDatabase } from "../helpers";
 
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 const linkFor = (to: string) => {
   const lines = readFileSync(MAIL, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((m) => m.to === to);
   return lines.at(-1)?.text.match(/\/invite\?token=([\w-]+)/)?.[1] as string;

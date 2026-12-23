@@ -426,7 +426,9 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
   const overdueRent = unpaid.filter((i) => i.status === "OVERDUE").reduce((s, i) => s + outstanding(i), 0);
 
   const trendStart = addMonths(startOfMonth(today), -11);
-  const [trendPayments, trendAllocations] = await Promise.all([
+  const weekStart = addDays(today, -6);
+  const [newStudents, trendPayments, trendAllocations] = await Promise.all([
+    db.student.findMany({ where: { AND: [studentScope(actor), { createdAt: { gte: weekStart } }] }, select: { createdAt: true } }),
     db.payment.findMany({ where: { status: "COMPLETED", paidAt: { gte: trendStart }, invoice: { property } }, select: { amount: true, paidAt: true } }),
     db.roomAllocation.findMany({
       where: { status: { in: ["RESERVED", "ACTIVE", "ENDED"] }, endDate: { gte: trendStart }, bed: { room: { property } } },
@@ -444,8 +446,17 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
     return { month: monthLabel(m), occupancy: pct(held, beds) };
   });
 
+  const weeklyStudents = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(weekStart, i);
+    return {
+      label: new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(day),
+      value: newStudents.filter((s) => todayIn(settings.timeZone, s.createdAt).getTime() === day.getTime()).length,
+    };
+  });
+
   return {
     currency: settings.currency,
+    weeklyStudents,
     kpis: {
       properties,
       rooms: roomRows.length,

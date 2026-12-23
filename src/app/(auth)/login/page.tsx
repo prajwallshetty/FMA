@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const notice = Object.keys(NOTICES).find((key) => query[key]);
   return (
     <>
-      <h1 className="text-lg font-bold text-[#10102F]">Admin & Manager Sign in</h1>
+      <h1 className="text-lg font-bold text-primary">Admin & Manager Sign in</h1>
       <p className="mt-1 text-xs text-muted-foreground">Students and landlords access their portal using their personal secure link.</p>
       {notice && <p className="mt-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success">{NOTICES[notice]}</p>}
       <ActionForm action={login} submit="Sign in" submitClass="[&_button]:w-full" className="mt-4">
@@ -28,8 +28,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Field name="password" label="Password" type="password" autoComplete="current-password" required />
       </ActionForm>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <Link href="/forgot-password" className="text-brand hover:underline">Forgot password?</Link>
-        <Link href="/apply" className="font-medium text-[#10102F] hover:text-brand hover:underline">Student Application Form →</Link>
+        <Link href="/forgot-password" className="text-brand-ink hover:underline">Forgot password?</Link>
+        <Link href="/apply" className="font-medium text-primary hover:text-brand-ink hover:underline">Student Application Form →</Link>
       </div>
     </>
   );

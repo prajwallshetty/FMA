@@ -13,7 +13,7 @@ export default function ForgotPasswordPage() {
       <ActionForm action={forgotPassword} submit="Send reset link" submitClass="[&_button]:w-full" className="mt-4">
         <Field name="email" label="Email" type="email" autoComplete="email" required />
       </ActionForm>
-      <p className="mt-4 text-sm"><Link href="/login" className="text-brand hover:underline">Back to sign in</Link></p>
+      <p className="mt-4 text-sm"><Link href="/login" className="text-brand-ink hover:underline">Back to sign in</Link></p>
     </>
   );
 }

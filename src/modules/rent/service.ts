@@ -251,6 +251,8 @@ export async function processOverdue(today: Date) {
       title: `Rent overdue: ${invoice.number}`,
       body: `${formatMoney(outstanding(invoice), invoice.currency)} was due on ${formatDate(invoice.dueDate)}. Please arrange payment promptly.`,
       dedupeKey: `overdue:${invoice.id}:${threshold}`,
+      // WhatsApp overdue messages come from the reminder rules an admin configures.
+      whatsapp: false,
     });
   }
   return { marked: marked.count, overdue: overdue.length };

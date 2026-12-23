@@ -32,7 +32,7 @@ export default async function PaymentsPage({ params, searchParams }: AreaProps) 
           filters={[{ name: "property", label: "Property", options: properties.map((p) => ({ value: p.id, label: p.name })) }]}
           emptyTitle="No payments yet"
           columns={[
-            { key: "receipt", label: "Receipt", render: (p) => <a href={`/api/payments/${p.id}/receipt`} className="font-medium text-[#10102F] hover:text-brand hover:underline">{p.receiptNumber}</a> },
+            { key: "receipt", label: "Receipt", render: (p) => <a href={`/api/payments/${p.id}/receipt`} className="font-medium text-primary hover:text-brand-ink hover:underline">{p.receiptNumber}</a> },
             { key: "student", label: "Student", render: (p) => p.student.name },
             { key: "invoice", label: "Invoice", hideOnMobile: true, render: (p) => p.invoice.number },
             { key: "method", label: "Method", hideOnMobile: true, render: (p) => titleCase(p.method) },

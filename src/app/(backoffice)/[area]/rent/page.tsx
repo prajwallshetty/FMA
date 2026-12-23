@@ -50,7 +50,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
             emptyTitle="No invoices yet"
             emptyDescription="Invoices appear once an accommodation agreement is signed."
             columns={[
-              { key: "number", label: "Invoice", sortKey: "number", render: (i) => <span className="font-medium text-[#10102F]">{i.number}</span> },
+              { key: "number", label: "Invoice", sortKey: "number", render: (i) => <span className="font-medium text-primary">{i.number}</span> },
               { key: "student", label: "Student", render: (i) => i.student.name },
               { key: "property", label: "Property", hideOnMobile: true, render: (i) => i.property.name },
               { key: "due", label: "Due", sortKey: "dueDate", hideOnMobile: true, render: (i) => formatDate(i.dueDate) },
@@ -63,7 +63,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
                 align: "right",
                 render: (i) => outstanding(i) > 0 && (
                   <details className="relative">
-                    <summary className="cursor-pointer text-xs font-medium text-brand">Record payment</summary>
+                    <summary className="cursor-pointer text-xs font-medium text-brand-ink">Record payment</summary>
                     <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
                       <ActionForm action={recordPayment} submit="Record">
                         <input type="hidden" name="invoiceId" value={i.id} />
@@ -101,7 +101,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
               <tbody>
                 {deposits.map((d) => (
                   <tr key={d.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2.5 font-medium text-[#10102F]">{d.student.name}</td>
+                    <td className="px-4 py-2.5 font-medium text-primary">{d.student.name}</td>
                     <td className="px-4 py-2.5">{d.property.name} <span className="text-xs text-muted-foreground">({d.agreement.reference})</span></td>
                     <td className="tabular px-4 py-2.5 text-right">{formatMoney(d.amount, d.currency)}</td>
                     <td className="tabular px-4 py-2.5 text-right">{formatMoney(d.deductions, d.currency)}</td>
@@ -113,7 +113,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
                       )}
                       {d.status === "HELD" && (
                         <details className="relative inline-block">
-                          <summary className="cursor-pointer text-xs font-medium text-brand">Settle / Refund</summary>
+                          <summary className="cursor-pointer text-xs font-medium text-brand-ink">Settle / Refund</summary>
                           <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
                             <ActionForm action={settleDepositAction} submit="Settle Deposit">
                               <input type="hidden" name="id" value={d.id} />

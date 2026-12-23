@@ -22,7 +22,7 @@ function Rows({ items, empty }: { items: { key: string; main: React.ReactNode; d
     <ul>
       {items.map((i) => (
         <li key={i.key} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
-          <span className="min-w-0"><span className="block font-medium text-[#10102F]">{i.main}</span><span className="text-xs text-muted-foreground">{i.detail}</span></span>
+          <span className="min-w-0"><span className="block font-medium text-primary">{i.main}</span><span className="text-xs text-muted-foreground">{i.detail}</span></span>
           <span className="tabular shrink-0">{i.side}</span>
         </li>
       ))}

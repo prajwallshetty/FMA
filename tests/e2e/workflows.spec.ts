@@ -87,7 +87,7 @@ test("public /apply -> manager approve & allocate -> internal OTP e-sign -> manu
   await test.step("manager records manual payment, performs check-in -> student acknowledges -> check-out settles deposit", async () => {
     await signIn(page, "manager@example.com", PASSWORD);
     await page.goto(`/manager/rent?q=${encodeURIComponent(studentName)}`);
-    await page.getByText("Record payment").first().click();
+    await page.getByText("Record payment").filter({ visible: true }).first().click();
     await page.getByRole("button", { name: "Record", exact: true }).click();
     await toast(page, "Payment recorded.");
 
@@ -220,7 +220,7 @@ test("landlord portal link isolates properties and admin manages managers/settin
   const landlordUrl = new URL(await page.getByLabel("Generated secure link").inputValue()).pathname;
 
   await page.goto("/admin/managers");
-  await expect(page.getByText("Jonas Weber")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Jonas Weber/ })).toBeVisible();
 
   await page.goto("/admin/settings/users");
   const email = `mgr-${Date.now()}@example.com`;
@@ -252,7 +252,7 @@ test("landlord portal link isolates properties and admin manages managers/settin
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
 
   await page.goto("/admin/settings/audit");
-  await expect(page.getByText("settings.updated").first()).toBeVisible();
+  await expect(page.getByText("settings.updated").filter({ visible: true }).first()).toBeVisible();
   await signOut(page);
 
   await page.goto(landlordUrl);

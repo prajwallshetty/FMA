@@ -11,7 +11,7 @@ import { approvedApplication, makeWorld, resetDatabase, term } from "../helpers"
 
 type World = Awaited<ReturnType<typeof makeWorld>>;
 const today = () => todayIn("Europe/Berlin");
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 
 function lastOtpCode(email: string) {
   const lines = readFileSync(MAIL, "utf8")

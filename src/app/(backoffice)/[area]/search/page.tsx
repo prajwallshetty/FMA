@@ -26,7 +26,7 @@ export default async function SearchPage({ params, searchParams }: AreaProps) {
             <ul>
               {g.items.map((i) => (
                 <li key={i.id} className="border-b border-border px-4 py-2.5 last:border-0">
-                  <Link href={i.href} className="text-sm font-medium text-[#10102F] hover:text-brand hover:underline">{i.label}</Link>
+                  <Link href={i.href} className="text-sm font-medium text-primary hover:text-brand-ink hover:underline">{i.label}</Link>
                   <span className="ml-2 text-xs text-muted-foreground">{i.detail}</span>
                 </li>
               ))}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ShieldAlert } from "lucide-react";
-import { ActionButton, ActionForm, CheckField, Field } from "@/components/forms/form";
+import { ActionButton, ActionForm, CheckField, ConsentField, Field } from "@/components/forms/form";
 import { EmptyState, Facts, Kpi, KpiGrid, Panel } from "@/components/layout/page";
 import { PortalVerificationButton } from "@/components/layout/portal-verification-box";
 import { enumOptions } from "@/components/tables/data-table";
@@ -43,7 +43,7 @@ function InvalidPortal({ state }: { state: "invalid" | "expired" | "revoked" }) 
         <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-danger-soft text-destructive">
           <ShieldAlert className="size-5" />
         </div>
-        <h1 className="text-lg font-bold text-[#10102F]">Link Unavailable</h1>
+        <h1 className="text-lg font-bold text-primary">Link Unavailable</h1>
         <p className="mt-2 text-sm text-muted-foreground">{msg}</p>
       </Panel>
     </main>
@@ -81,7 +81,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/fma-logo.svg" alt={settings.organizationName} className="size-9 rounded-lg" />
             <div>
-              <p className="text-sm font-bold text-[#10102F]">{settings.organizationName}</p>
+              <p className="text-sm font-bold text-primary">{settings.organizationName}</p>
               <p className="text-xs text-muted-foreground">Personal Student Portal · {student.name}</p>
             </div>
           </div>
@@ -162,7 +162,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                   )}
                   {allocation.checkOut && (
                     <div className="rounded-lg border border-border bg-muted p-3 text-sm">
-                      <p className="font-semibold text-[#10102F]">Check-out Recorded ({formatDate(allocation.checkOut.checkOutDate)})</p>
+                      <p className="font-semibold text-primary">Check-out Recorded ({formatDate(allocation.checkOut.checkOutDate)})</p>
                       <p className="mt-1 text-muted-foreground">Inspection: {allocation.checkOut.roomInspection}</p>
                       <p className="mt-1 text-muted-foreground">
                         Deductions: {formatMoney(allocation.checkOut.depositDeductions, settings.currency)} · Refund: {formatMoney(allocation.checkOut.refundAmount, settings.currency)}
@@ -182,8 +182,8 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                 <ul>
                   {documents.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
-                      <span className="font-medium text-[#10102F]">{d.title}</span>
-                      <a href={`/api/portal/student/${token}/documents/${d.id}/download`} className="text-brand hover:underline">
+                      <span className="font-medium text-primary">{d.title}</span>
+                      <a href={`/api/portal/student/${token}/documents/${d.id}/download`} className="text-brand-ink hover:underline">
                         Download
                       </a>
                     </li>
@@ -199,7 +199,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                 <ul>
                   {notices.map((n) => (
                     <li key={n.id} className="border-b border-border px-4 py-2.5 last:border-0">
-                      <p className="text-sm font-medium text-[#10102F]">{n.title}</p>
+                      <p className="text-sm font-medium text-primary">{n.title}</p>
                       <p className="text-xs text-muted-foreground">{n.body}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{formatDateTime(n.createdAt)}</p>
                     </li>
@@ -230,7 +230,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                     <tbody>
                       {financials.invoices.map((inv) => (
                         <tr key={inv.id} className="border-b border-border last:border-0">
-                          <td className="px-4 py-2.5 font-medium text-[#10102F]">{inv.number}</td>
+                          <td className="px-4 py-2.5 font-medium text-primary">{inv.number}</td>
                           <td className="px-4 py-2.5">{inv.description}</td>
                           <td className="px-4 py-2.5">{formatDate(inv.dueDate)}</td>
                           <td className="tabular px-4 py-2.5 text-right">{formatMoney(inv.amount, inv.currency)}</td>
@@ -253,11 +253,11 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                     {financials.payments.map((p) => (
                       <li key={p.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
                         <span>
-                          <span className="font-medium text-[#10102F]">{p.receiptNumber}</span> · {formatDate(p.paidAt)}
+                          <span className="font-medium text-primary">{p.receiptNumber}</span> · {formatDate(p.paidAt)}
                         </span>
                         <span className="flex items-center gap-3">
                           <span className="tabular font-medium">{formatMoney(p.amount, p.currency)}</span>
-                          <a href={`/api/portal/student/${token}/receipts/${p.id}`} className="text-brand hover:underline">Receipt PDF</a>
+                          <a href={`/api/portal/student/${token}/receipts/${p.id}`} className="text-brand-ink hover:underline">Receipt PDF</a>
                         </span>
                       </li>
                     ))}
@@ -273,7 +273,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                     {financials.deposits.map((dep) => (
                       <li key={dep.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
                         <div>
-                          <p className="font-medium text-[#10102F]">{dep.property.name}</p>
+                          <p className="font-medium text-primary">{dep.property.name}</p>
                           <p className="text-xs text-muted-foreground">
                             Held: {formatMoney(dep.amountPaid, dep.currency)} · Deductions: {formatMoney(dep.deductions, dep.currency)} · Refunded: {formatMoney(dep.refundedAmount, dep.currency)}
                           </p>
@@ -304,17 +304,17 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                   >
                     {doc && (
                       <div className="mb-4 flex flex-wrap gap-4 text-sm">
-                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download?inline=1`} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
+                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download?inline=1`} target="_blank" rel="noreferrer" className="font-medium text-brand-ink hover:underline">
                           View PDF Document
                         </a>
-                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download`} className="font-medium text-[#10102F] hover:underline">
+                        <a href={`/api/portal/student/${token}/documents/${doc.id}/download`} className="font-medium text-primary hover:underline">
                           Download PDF (v{doc.currentVersion})
                         </a>
                       </div>
                     )}
                     {canSign ? (
                       <div className="rounded-xl border border-brand/25 bg-secondary/20 p-4 space-y-3">
-                        <p className="text-sm font-semibold text-[#10102F]">Electronic Signature Verification Required</p>
+                        <p className="text-sm font-semibold text-primary">Electronic Signature Verification Required</p>
                         <p className="text-xs text-muted-foreground">
                           Step 1: Request a 6-digit verification code sent to your registered email ({student.email}). Step 2: Type your full legal name and submit.
                         </p>
@@ -324,7 +324,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                           <input type="hidden" name="contractId" value={c.id} />
                           <Field name="verificationCode" label="6-digit verification code" placeholder="123456" required />
                           <Field name="signatureText" label="Full legal name (electronic signature)" defaultValue={student.name} required />
-                          <CheckField name="agreeTerms" label="I have read and agree to the terms of this agreement." />
+                          <ConsentField name="agreeTerms" label="I have read and agree to the terms of this agreement." required />
                         </ActionForm>
                       </div>
                     ) : (
@@ -365,7 +365,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                       <ul className="divide-y divide-border rounded-lg border border-border">
                         {task.checklist.map((item) => (
                           <li key={item.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                            <span className={item.isDone ? "line-through text-muted-foreground" : "text-[#10102F]"}>{item.label}</span>
+                            <span className={item.isDone ? "line-through text-muted-foreground" : "text-primary"}>{item.label}</span>
                             {!locked ? (
                               <ActionButton
                                 action={togglePortalCleaningChecklist}
@@ -442,7 +442,7 @@ export default async function StudentPortalPage({ params }: { params: Promise<{ 
                   {maintenance.map((m) => (
                     <li key={m.id} className="p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-semibold text-[#10102F]">{m.title}</p>
+                        <p className="font-semibold text-primary">{m.title}</p>
                         <div className="flex gap-1.5">
                           <StatusBadge status={m.priority} />
                           <StatusBadge status={m.status} />

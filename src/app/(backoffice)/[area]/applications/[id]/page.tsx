@@ -50,11 +50,11 @@ export default async function ApplicationPage({ params }: RecordProps) {
                 ["Student ID", a.student.studentNumber],
               ]}
             />
-            <p className="mt-3 text-sm"><Link href={`${base}/students/${a.studentId}`} className="text-brand hover:underline">Open full student profile & secure link</Link></p>
+            <p className="mt-3 text-sm"><Link href={`${base}/students/${a.studentId}`} className="text-brand-ink hover:underline">Open full student profile & secure link</Link></p>
           </Panel>
           {a.student.documents.length > 0 && (
             <Panel title="Supporting documents">
-              <ul className="space-y-1 text-sm">{a.student.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand hover:underline">{d.title}</a></li>)}</ul>
+              <ul className="space-y-1 text-sm">{a.student.documents.map((d) => <li key={d.id}><a href={`/api/documents/${d.id}/download`} className="text-brand-ink hover:underline">{d.title}</a></li>)}</ul>
             </Panel>
           )}
         </div>
@@ -87,7 +87,7 @@ export default async function ApplicationPage({ params }: RecordProps) {
               <ActionButton action={reviewApplication} fields={{ id: a.id, decision: "MOVE_IN_READY" }}>Mark Move-in Ready</ActionButton>
             </Panel>
           )}
-          {a.allocations.length > 0 && <Panel title="Allocation"><Link href={`${base}/allocations/${a.allocations[0].id}`} className="text-sm text-brand hover:underline">View allocation</Link></Panel>}
+          {a.allocations.length > 0 && <Panel title="Allocation"><Link href={`${base}/allocations/${a.allocations[0].id}`} className="text-sm text-brand-ink hover:underline">View allocation</Link></Panel>}
         </div>
       </div>
     </>

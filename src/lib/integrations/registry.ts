@@ -26,7 +26,7 @@ export function integrationStatuses(): IntegrationStatus[] {
     { key: "stripe", name: "Stripe", purpose: "Online rent payments", mode: live(payment.key === "STRIPE"), adapter: payment.key.toLowerCase() },
     { key: "docusign", name: "DocuSign", purpose: "Contract e-signature", mode: live(esign.key === "docusign"), adapter: esign.key },
     { key: "email", name: "Email", purpose: "Resend or Microsoft 365", mode: live(email.key !== "sandbox"), adapter: email.key },
-    { key: "whatsapp", name: "WhatsApp", purpose: "Twilio WhatsApp messages", mode: live(whatsapp.key === "twilio"), adapter: whatsapp.key },
+    { key: "whatsapp", name: "WhatsApp", purpose: "Reminders and messages to students", mode: live(whatsapp.live), adapter: whatsapp.key },
     { key: "accounting", name: "Accounting", purpose: "Xero sync or DATEV export", mode: live(accounting.key !== "sandbox"), adapter: accounting.key },
     { key: "maps", name: "Google Maps", purpose: "Property location embed", mode: live(hasEnv("NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY")), adapter: env("NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY") ? "embed" : "directions link" },
     { key: "cleaning", name: "Cleaning API", purpose: "External cleaning service", mode: live(cleaningLive()), adapter: cleaningLive() ? "http" : "sandbox" },

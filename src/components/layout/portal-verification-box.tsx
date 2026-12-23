@@ -40,10 +40,10 @@ export function PortalVerificationButton({
   return (
     <div className="space-y-2">
       <Button type="button" size="sm" variant="outline" disabled={pending} onClick={send}>
-        <ShieldCheck className="mr-1.5 size-3.5 text-brand" aria-hidden />
+        <ShieldCheck className="mr-1.5 size-3.5 text-brand-ink" aria-hidden />
         {pending ? "Sending..." : label}
       </Button>
-      {info && <p className="rounded-md bg-secondary/50 px-3 py-2 text-xs text-[#10102F]">{info}</p>}
+      {info && <p className="rounded-md bg-secondary/50 px-3 py-2 text-xs text-primary">{info}</p>}
     </div>
   );
 }

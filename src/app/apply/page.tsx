@@ -34,11 +34,11 @@ export default async function PublicApplicationPage({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/fma-logo.svg" alt={settings.organizationName} className="size-10 rounded-xl shadow-sm" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#10102F]">{settings.organizationName}</h1>
+              <h1 className="text-xl font-bold tracking-tight text-primary">{settings.organizationName}</h1>
               <p className="text-xs text-muted-foreground">Student Accommodation Application Form</p>
             </div>
           </div>
-          <Link href="/login" className="text-xs font-medium text-brand hover:underline">
+          <Link href="/login" className="text-xs font-medium text-brand-ink hover:underline">
             Admin / Manager Sign in
           </Link>
         </div>
@@ -48,10 +48,10 @@ export default async function PublicApplicationPage({
             <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-success-soft text-success">
               <CheckCircle2 className="size-6" />
             </div>
-            <h2 className="text-lg font-bold text-[#10102F]">Application Submitted</h2>
+            <h2 className="text-lg font-bold text-primary">Application Submitted</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Thank you for applying with {settings.organizationName}. Your reference number is{" "}
-              <span className="font-mono font-semibold text-[#10102F]">{submitted}</span>.
+              <span className="font-mono font-semibold text-primary">{submitted}</span>.
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               Once our team reviews your application, you will receive your unique personal access link by email.
