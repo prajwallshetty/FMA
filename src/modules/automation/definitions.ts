@@ -1,9 +1,9 @@
-import { z } from "zod";
 import { MaintenanceCategory, MaintenancePriority, MaintenanceStatus, RoomInspectionType } from "@/generated/prisma/enums";
 import { formatMoney, parseMoney, titleCase } from "@/lib/format";
 
 // What can start an automation, what can be checked and what can be done.
-// Pure data: the settings form, the validation and the engine all read it.
+// Pure data: the settings form, the validation and the engine all read it. The
+// form runs in the browser, so the validation library stays in schemas.ts.
 
 export type FieldDef = { label: string; kind: "number" | "money" | "choice"; options?: Record<string, string> };
 export type Audience = "student" | "managers" | "landlord";
@@ -80,10 +80,8 @@ export const operatorsFor = (kind: FieldDef["kind"]): Operator[] => (kind === "c
 
 export const AUDIENCES: Record<Audience, string> = { student: "The student", managers: "The property's managers", landlord: "The landlord" };
 
-export const conditionSchema = z.object({ field: z.string(), op: z.enum(["gte", "lte", "eq", "neq"]), value: z.union([z.string(), z.number()]) });
-export const actionSchema = z.object({ to: z.enum(["student", "managers", "landlord"]), title: z.string(), body: z.string(), email: z.boolean(), whatsapp: z.boolean() });
-export type Condition = z.output<typeof conditionSchema>;
-export type AutomationAction = z.output<typeof actionSchema>;
+export type Condition = { field: string; op: Operator; value: string | number };
+export type AutomationAction = { to: Audience; title: string; body: string; email: boolean; whatsapp: boolean };
 export type Step = { kind: "condition" | "action" | "note"; text: string; ok: boolean; key?: string };
 
 export const DELAY_UNITS = { minutes: 1, hours: 60, days: 1440 } as const;

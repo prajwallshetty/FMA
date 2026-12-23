@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { E2E_SANDBOX } from "./constants";
+import { E2E_BROWSER, E2E_SANDBOX } from "./constants";
 
 export const PASSWORD = "DemoPassword123!";
 
@@ -20,12 +20,28 @@ export async function signOut(page: Page) {
   await page.context().clearCookies();
 }
 
+// Next loads the pages behind visible links in advance. When a test moves on, those
+// loads are cancelled. Chromium says nothing, but Safari's and Firefox's engines report
+// it, in these words. A page that really fails is caught by what the tests look for.
+const CANCELLED = /_rsc=\S+ due to access control checks|TypeError: Load failed|NetworkError when attempting to fetch resource/;
+const wasCancelled = (text: string) => E2E_BROWSER !== "chromium" && CANCELLED.test(text);
+
 export function trackProblems(page: Page) {
   const problems: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error" && !/favicon|Failed to load resource/.test(m.text())) problems.push(m.text());
+    if (m.type() !== "error" || /favicon|Failed to load resource/.test(m.text()) || wasCancelled(m.text())) return;
+    const problem = `${m.text()} (on ${page.url()})`;
+    problems.push(problem);
+    // Firefox calls every error "JSHandle@object", so ask for its text.
+    if (!m.text().includes("JSHandle@")) return;
+    void Promise.all(m.args().map((a) => a.evaluate((v) => String(v)))).then((parts) => {
+      const text = parts.join(" ");
+      problems.splice(problems.indexOf(problem), 1, ...(wasCancelled(text) ? [] : [`${problem} ${text}`]));
+    }, () => {});
   });
-  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("pageerror", (e) => {
+    if (!wasCancelled(`${e.name}: ${e.message}`) && !wasCancelled(e.message)) problems.push(e.message);
+  });
   return problems;
 }
 

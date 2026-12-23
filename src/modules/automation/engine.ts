@@ -6,7 +6,8 @@ import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
 import { notify, propertyManagers } from "@/modules/notifications/service";
 import type { AutomationEvent, AutomationRule, Prisma } from "@/generated/prisma/client";
-import { actionSchema, conditionSchema, conditionText, DEFAULT_AUTOMATIONS, fill, holds, triggerDef, type AutomationAction, type Condition, type Step } from "./definitions";
+import { actionSchema, conditionSchema } from "./schemas";
+import { conditionText, DEFAULT_AUTOMATIONS, fill, holds, triggerDef, type AutomationAction, type Condition, type Step } from "./definitions";
 import { loadFacts, type Facts } from "./facts";
 import { recordEvent } from "./events";
 

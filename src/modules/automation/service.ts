@@ -6,7 +6,8 @@ import { enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { getSettings } from "@/lib/settings";
 import { AutomationRunStatus } from "@/generated/prisma/enums";
-import { actionSchema, conditionSchema, MAX_DELAY_MINUTES, operatorsFor, parseValue, triggerDef, unknownPlaceholders, type AutomationAction, type Condition, type Operator, type Step } from "./definitions";
+import { actionSchema, conditionSchema } from "./schemas";
+import { MAX_DELAY_MINUTES, operatorsFor, parseValue, triggerDef, unknownPlaceholders, type AutomationAction, type Condition, type Operator, type Step } from "./definitions";
 import { checkConditions, ensureAutomations, messageOf, ruleParts } from "./engine";
 import { latestExample, loadFacts } from "./facts";
 
