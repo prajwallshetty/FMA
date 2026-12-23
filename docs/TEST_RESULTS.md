@@ -2,13 +2,13 @@
 
 <!-- Written by `npm run verify:summary`. Do not edit by hand. -->
 
-Commit `e38a741`, 2026-12-23 15:54 UTC, 9 minutes, on: Local, isolated test database.
+Commit `aef1b35`, 2026-12-23 21:34 UTC, 11 minutes, on: Local, isolated test database.
 
 | | |
 | --- | --- |
-| Automated tests | 244 passed, 0 failed, 0 skipped |
+| Automated tests | 299 passed, 0 failed, 0 skipped |
 | Production build | Succeeded |
-| Test cases | 97 of 114 passed, 0 failed, 17 not tested |
+| Test cases | 126 of 144 passed, 0 failed, 18 not tested |
 
 A test case passes only if every automated test behind it ran and passed. The cases not tested need a person, a live account or a deployed site.
 
@@ -22,6 +22,7 @@ A test case passes only if every automated test behind it ran and passed. The ca
 - **REP-03** Figures match your books (critical)
 - **MOB-05** Real phones (critical)
 - **SEC-07** Independent penetration test (critical)
+- **SEC-12** Legal texts on the live site (critical)
 - **BKP-05** Nightly production backup restored (critical)
 - **DEP-02** Database reachable (critical)
 - **DEP-03** Database structure up to date (critical)
@@ -62,6 +63,8 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | STU-03 | One student cannot see another |  | 3 | Passed |
 | STU-04 | One-time codes for sensitive actions |  | 2 | Passed |
 | STU-05 | Student register and profile |  | 4 | Passed |
+| STU-06 | To-do list |  | 3 | Passed |
+| STU-07 | Personal calendar |  | 2 | Passed |
 | | **Landlord access** | | | |
 | LLD-01 | Landlord portal shows only their data | TEST 02 | 3 | Passed |
 | LLD-02 | Revoking a landlord link | TEST 02 | 3 | Passed |
@@ -103,6 +106,8 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | DOC-01 | Agreements from templates | TEST 06 | 2 | Passed |
 | DOC-02 | Upload checks |  | 1 | Passed |
 | DOC-03 | Receipts |  | 1 | Passed |
+| DOC-04 | Photos lose their location |  | 2 | Passed |
+| DOC-05 | Large phone photos |  | 1 | Passed |
 | | **E-signatures** | | | |
 | SIG-01 | Student and landlord both sign | TEST 06 | 2 | Passed |
 | SIG-02 | Evidence for each signature | TEST 06 | 2 | Passed |
@@ -129,6 +134,13 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | REM-04 | Agreement reminders | TEST 07 | 1 | Passed |
 | REM-05 | Timing | TEST 07 | 3 | Passed |
 | REM-06 | Live schedule |  |  | Not tested |
+| | **Automation engine** | | | |
+| AUT-01 | From event to message |  | 3 | Passed |
+| AUT-02 | Never twice |  | 3 | Passed |
+| AUT-03 | Failures are visible |  | 3 | Passed |
+| AUT-04 | Safe rules |  | 4 | Passed |
+| AUT-05 | Who may use it |  | 2 | Passed |
+| AUT-06 | Useful standard rules |  | 4 | Passed |
 | | **Check-in** | | | |
 | CIN-01 | Check-in form | TEST 08 | 2 | Passed |
 | CIN-02 | Agreement must be signed | TEST 08 | 1 | Passed |
@@ -137,10 +149,24 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | COT-01 | Check-out and availability | TEST 08 | 4 | Passed |
 | COT-02 | Deposit settlement | TEST 08 | 4 | Passed |
 | COT-03 | Damage charges | TEST 08 | 1 | Passed |
+| | **Room inspections** | | | |
+| INS-01 | Plan a visit |  | 2 | Passed |
+| INS-02 | Record the result |  | 2 | Passed |
+| INS-03 | Repair from a finding |  | 1 | Passed |
+| INS-04 | Limits |  | 1 | Passed |
+| | **Property operations centre** | | | |
+| OPS-01 | One view of a property |  | 1 | Passed |
+| OPS-02 | Access |  | 1 | Passed |
 | | **Reports** | | | |
 | REP-01 | Report scope |  | 1 | Passed |
 | REP-02 | Safe exports |  | 1 | Passed |
 | REP-03 | Figures match your books |  |  | Not tested |
+| REP-04 | Vacancies and retention |  | 2 | Passed |
+| REP-05 | Figures for each property |  | 1 | Passed |
+| REP-06 | Every report opens and respects access |  | 1 | Passed |
+| | **Search** | | | |
+| SRC-01 | Search everything |  | 1 | Passed |
+| SRC-02 | Search respects access |  | 1 | Passed |
 | | **Mobile responsiveness** | | | |
 | MOB-01 | Admin pages at every size | TEST 09 | 7 | Passed |
 | MOB-02 | Manager pages at every size | TEST 09 | 2 | Passed |
@@ -155,10 +181,16 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | SEC-05 | Known vulnerabilities and leaked secrets |  | 2 | Passed |
 | SEC-06 | Personal data requests |  | 4 | Passed |
 | SEC-07 | Independent penetration test |  |  | Not tested |
+| SEC-08 | Audit trail |  | 1 | Passed |
+| SEC-09 | How long personal data is kept |  | 4 | Passed |
+| SEC-10 | Private links stay out of the error log |  | 1 | Passed |
+| SEC-11 | Privacy notice and imprint |  | 1 | Passed |
+| SEC-12 | Legal texts on the live site |  |  | Not tested |
 | | **Performance** | | | |
 | PRF-01 | Admin pages with 2,000 residents |  | 2 | Passed |
 | PRF-02 | Reports with 24,000 invoices |  | 1 | Passed |
 | PRF-03 | Lighthouse on a phone |  | 1 | Passed |
+| PRF-04 | Many people at once |  | 1 | Passed |
 | | **Backup and recovery** | | | |
 | BKP-01 | Backup and full restore |  | 1 | Passed |
 | BKP-02 | Restore cannot destroy data |  | 1 | Passed |
@@ -175,3 +207,6 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | DEP-07 | Daily jobs |  |  | Not tested |
 | DEP-08 | Email sending |  |  | Not tested |
 | DEP-09 | Live version is the tested version |  |  | Not tested |
+| DEP-10 | Monitoring |  | 2 | Passed |
+| DEP-11 | Files and links open behind a proxy |  | 1 | Passed |
+| DEP-12 | Failure and recovery |  | 1 | Passed |

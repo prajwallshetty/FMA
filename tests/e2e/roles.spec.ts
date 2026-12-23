@@ -148,3 +148,12 @@ test("the mobile menu opens and navigates without horizontal overflow", async ({
   await page.goto("/admin/settings/audit");
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Audit log" })).toBeInViewport({ ratio: 1 });
 });
+
+test("the dashboard marks arrivals and departures that are late", async ({ page }) => {
+  await signIn(page, "admin@example.com");
+  await page.waitForURL("**/admin/dashboard");
+  // Demo residents whose stay began months ago and who were never checked in.
+  const arrival = page.getByRole("listitem").filter({ hasText: "Omar Haddad" }).filter({ hasText: "1 Jun" });
+  await expect(page.getByText("Check-ins due")).toBeVisible();
+  await expect(arrival.getByText("Late", { exact: true })).toBeVisible();
+});

@@ -55,6 +55,7 @@ Built, with server checks, permissions, error handling, phone layout and automat
 | Photos over 4 MB, which is most phone photos, were refused | Fixed: made smaller in the browser |
 | Photos kept the place where they were taken | Fixed: removed on upload |
 | "Try again" on an error page only redrew the failure, and the portals had no error page of their own | Fixed: it asks the server again |
+| The dashboard listed late check-ins as "upcoming, next 7 days" | Fixed: named "due", and late ones are marked |
 | Daily jobs could fail or stop without anyone noticing | Fixed: admins are told once, and a monitor can ask |
 | Sign-ins, priority changes, notes and photos on repairs, and students' own actions were not in the audit log | Fixed |
 | A student's cleaning list could hide the newest turns behind a hundred old ones | Fixed |

@@ -139,20 +139,20 @@ export default async function DashboardPage({ params, searchParams }: AreaProps)
               </ul>
             )}
           </Panel>
-          <Panel title="Upcoming check-ins" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
+          <Panel title="Check-ins due" description="Late and next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
             {todayActivities.upcomingCheckIns.length === 0 ? <EmptyState title="No arrivals" icon={LogIn} /> : (
               <ul>
                 {todayActivities.upcomingCheckIns.map((a) => (
-                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkin&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.startDate)}</span>} /></li>
+                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkin&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<DueDay date={a.startDate} late={a.startDate < todayActivities.today} />} /></li>
                 ))}
               </ul>
             )}
           </Panel>
-          <Panel title="Upcoming check-outs" description="Next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
+          <Panel title="Check-outs due" description="Late and next 7 days" flush actions={<LinkButton href={`${base}/check-in-out`} variant="ghost" size="sm">See all</LinkButton>}>
             {todayActivities.upcomingCheckOuts.length === 0 ? <EmptyState title="No departures" icon={LogOut} /> : (
               <ul>
                 {todayActivities.upcomingCheckOuts.map((a) => (
-                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkout&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<span className="text-xs font-semibold text-primary">{formatDate(a.endDate)}</span>} /></li>
+                  <li key={a.id}><ListRow href={`${base}/check-in-out?tab=checkout&stay=${a.id}`} icon={<Avatar name={a.student.name} />} title={a.student.name} meta={`${a.bed.room.property.name} · Room ${a.bed.room.roomNumber}`} trailing={<DueDay date={a.endDate} late={a.endDate < todayActivities.today} />} /></li>
                 ))}
               </ul>
             )}
@@ -233,5 +233,14 @@ export default async function DashboardPage({ params, searchParams }: AreaProps)
         </div>
       </Suspense>
     </>
+  );
+}
+
+function DueDay({ date, late }: { date: Date; late: boolean }) {
+  return (
+    <span className="text-right text-xs font-semibold text-primary">
+      {formatDate(date)}
+      {late && <span className="block">Late</span>}
+    </span>
   );
 }

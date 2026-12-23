@@ -613,6 +613,7 @@ export async function backOfficeDashboard(actor: Actor, filters: DashboardFilter
       cleaningRate: pct(cleaningDone, cleaningAll),
     },
     todayActivities: {
+      today,
       approvals,
       upcomingCheckIns,
       upcomingCheckOuts,

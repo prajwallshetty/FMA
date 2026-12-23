@@ -13,6 +13,7 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `prisma/migrations/20261223160000_refunds_deposits/migration.sql`
 - `prisma/migrations/20261223170000_student_notes_photo/migration.sql`
 - `prisma/migrations/20261223180000_verification_and_privacy/migration.sql`
+- `prisma/migrations/20261223190000_automations_and_inspections/migration.sql`
 - `public/brand/fma-mark-light.svg`
 - `public/brand/fma-mark.svg`
 - `scripts/backup/backup.ts`
@@ -23,11 +24,20 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `scripts/verify/run.ts`
 - `scripts/verify/send.ts`
 - `scripts/verify/summary.ts`
+- `src/app/(backoffice)/[area]/inspections/[id]/page.tsx`
+- `src/app/(backoffice)/[area]/inspections/new/page.tsx`
+- `src/app/(backoffice)/[area]/inspections/page.tsx`
 - `src/app/(backoffice)/[area]/messages/layout.tsx`
 - `src/app/(backoffice)/[area]/messages/page.tsx`
 - `src/app/(backoffice)/[area]/messages/send/page.tsx`
 - `src/app/(backoffice)/[area]/messages/templates/page.tsx`
 - `src/app/(backoffice)/[area]/messages/upcoming/page.tsx`
+- `src/app/(backoffice)/[area]/operations/page.tsx`
+- `src/app/(backoffice)/[area]/properties/[id]/operations/page.tsx`
+- `src/app/(backoffice)/[area]/settings/automations/[id]/page.tsx`
+- `src/app/(backoffice)/[area]/settings/automations/history/page.tsx`
+- `src/app/(backoffice)/[area]/settings/automations/new/page.tsx`
+- `src/app/(backoffice)/[area]/settings/automations/page.tsx`
 - `src/app/(backoffice)/[area]/settings/reminders/page.tsx`
 - `src/app/(backoffice)/[area]/settings/verification/[id]/page.tsx`
 - `src/app/(backoffice)/[area]/settings/verification/page.tsx`
@@ -47,12 +57,22 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/app/api/verification/route.ts`
 - `src/app/api/webhooks/whatsapp/route.ts`
 - `src/app/api/webhooks/whatsapp/twilio/route.ts`
+- `src/app/apply/error.tsx`
+- `src/app/imprint/page.tsx`
+- `src/app/landlord/[token]/error.tsx`
+- `src/app/landlord/[token]/loading.tsx`
+- `src/app/privacy/page.tsx`
+- `src/app/student/[token]/error.tsx`
+- `src/app/student/[token]/loading.tsx`
+- `src/components/automation/rule-form.tsx`
 - `src/components/brand/logo.tsx`
 - `src/components/charts/bars.tsx`
 - `src/components/charts/lazy.tsx`
 - `src/components/forms/inventory-field.tsx`
+- `src/components/forms/plan-inspection.tsx`
 - `src/components/forms/row-form.tsx`
 - `src/components/layout/filter-bar.tsx`
+- `src/components/layout/legal.tsx`
 - `src/components/layout/privacy-panel.tsx`
 - `src/components/layout/property-card.tsx`
 - `src/components/layout/section-tabs.tsx`
@@ -62,15 +82,32 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/components/portal/inspection-details.tsx`
 - `src/components/portal/shell.tsx`
 - `src/components/portal/signature-pad.tsx`
+- `src/components/portal/tabs.tsx`
+- `src/components/portal/todo.tsx`
 - `src/components/students/profile-tabs.tsx`
 - `src/components/ui/switch.tsx`
 - `src/lib/auth/client-ip.ts`
 - `src/lib/phone.ts`
+- `src/lib/shrink-photo.ts`
+- `src/modules/automation/actions.ts`
+- `src/modules/automation/definitions.ts`
+- `src/modules/automation/engine.ts`
+- `src/modules/automation/events.ts`
+- `src/modules/automation/facts.ts`
+- `src/modules/automation/schemas.ts`
+- `src/modules/automation/service.ts`
+- `src/modules/inspections/actions.ts`
+- `src/modules/inspections/service.ts`
+- `src/modules/inspections/state.ts`
 - `src/modules/messaging/actions.ts`
 - `src/modules/messaging/reminders.ts`
 - `src/modules/messaging/service.ts`
 - `src/modules/messaging/templates.ts`
+- `src/modules/monitoring/service.ts`
+- `src/modules/operations/service.ts`
+- `src/modules/portal/todo.ts`
 - `src/modules/privacy/actions.ts`
+- `src/modules/privacy/retention.ts`
 - `src/modules/privacy/service.ts`
 - `src/modules/students/overview.ts`
 - `src/modules/students/profile.ts`
@@ -84,14 +121,19 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `tests/e2e/performance.spec.ts`
 - `tests/e2e/responsive.spec.ts`
 - `tests/e2e/volume.sql`
+- `tests/integration/automation.test.ts`
 - `tests/integration/backup.test.ts`
 - `tests/integration/cleaning.test.ts`
 - `tests/integration/esign.test.ts`
+- `tests/integration/inspections.test.ts`
 - `tests/integration/messaging.test.ts`
+- `tests/integration/platform.test.ts`
 - `tests/integration/portfolio.test.ts`
 - `tests/integration/privacy.test.ts`
+- `tests/integration/reports-search.test.ts`
 - `tests/integration/sessions.test.ts`
 - `tests/integration/stay.test.ts`
+- `tests/integration/student-todo.test.ts`
 - `tests/integration/students.test.ts`
 - `tests/integration/verification.test.ts`
 - `tests/unit/client-ip.test.ts`
@@ -125,6 +167,7 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/app/(backoffice)/[area]/contracts/page.tsx`
 - `src/app/(backoffice)/[area]/dashboard/page.tsx`
 - `src/app/(backoffice)/[area]/documents/page.tsx`
+- `src/app/(backoffice)/[area]/error.tsx`
 - `src/app/(backoffice)/[area]/landlords/[id]/page.tsx`
 - `src/app/(backoffice)/[area]/managers/page.tsx`
 - `src/app/(backoffice)/[area]/payments/page.tsx`
@@ -139,9 +182,19 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/app/(backoffice)/[area]/settings/users/page.tsx`
 - `src/app/(backoffice)/[area]/students/[id]/page.tsx`
 - `src/app/(backoffice)/[area]/students/page.tsx`
+- `src/app/api/cron/daily/route.ts`
+- `src/app/api/documents/[id]/download/route.ts`
+- `src/app/api/health/route.ts`
+- `src/app/api/payments/[id]/receipt/route.ts`
+- `src/app/api/photos/[kind]/[id]/route.ts`
 - `src/app/api/portal/landlord/[token]/documents/[id]/download/route.ts`
+- `src/app/api/portal/landlord/[token]/photos/[kind]/[id]/route.ts`
 - `src/app/api/portal/student/[token]/documents/[id]/download/route.ts`
+- `src/app/api/portal/student/[token]/photos/[kind]/[id]/route.ts`
+- `src/app/api/portal/student/[token]/receipts/[id]/route.ts`
 - `src/app/apply/page.tsx`
+- `src/app/bo/[...path]/route.ts`
+- `src/app/global-error.tsx`
 - `src/app/globals.css`
 - `src/app/landlord/[token]/page.tsx`
 - `src/app/layout.tsx`
@@ -169,16 +222,21 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/components/ui/tabs.tsx`
 - `src/components/ui/textarea.tsx`
 - `src/components/ui/tooltip.tsx`
+- `src/instrumentation.ts`
+- `src/lib/audit.ts`
 - `src/lib/auth/resolve.ts`
 - `src/lib/auth/session.ts`
 - `src/lib/format.ts`
+- `src/lib/integrations/automation.ts`
 - `src/lib/integrations/payments.ts`
 - `src/lib/integrations/registry.ts`
 - `src/lib/integrations/storage.ts`
 - `src/lib/integrations/whatsapp.ts`
 - `src/lib/pdf.ts`
 - `src/lib/permissions/matrix.ts`
+- `src/lib/permissions/scope.ts`
 - `src/lib/rate-limit.ts`
+- `src/lib/route.ts`
 - `src/lib/settings.ts`
 - `src/lib/uploads.ts`
 - `src/modules/access/service.ts`
@@ -193,8 +251,10 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/modules/cleaning/service.ts`
 - `src/modules/contracts/service.ts`
 - `src/modules/documents/service.ts`
+- `src/modules/jobs/actions.ts`
 - `src/modules/jobs/service.ts`
 - `src/modules/landlords/service.ts`
+- `src/modules/maintenance/service.ts`
 - `src/modules/notifications/service.ts`
 - `src/modules/portal/actions.ts`
 - `src/modules/properties/actions.ts`
@@ -222,10 +282,6 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `vercel.json`
 - `vitest.config.ts`
 
-## Renamed
-
-- `src/components/layout/portal-verification-box.tsx` → `src/components/portal/verification-button.tsx`
-
 ## Removed
 
 - `scripts/admin-code-hash.ts`
@@ -236,3 +292,7 @@ Compared with `main` at `e250d17`. Written with `git diff --name-status`. The do
 - `src/lib/integrations/esignature.ts`
 - `src/modules/auth/admin-access.ts`
 - `tests/integration/admin-access.test.ts`
+
+## Renamed
+
+- `src/components/layout/portal-verification-box.tsx` → `src/components/portal/verification-button.tsx`

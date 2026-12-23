@@ -8,12 +8,12 @@ The connection (slow 4G) and processor (4 times slower) are really slowed down. 
 
 | Page | Performance | Accessibility | Best practices | Main content shown | Blocked time |
 | --- | --- | --- | --- | --- | --- |
-| `/login` | 89 (87/94/89) | 100 | 100 | 1.8 s, 1.8 s, 1.7 s | 460 ms, 240 ms, 400 ms |
-| `/apply` | 87 (82/87/97) | 100 | 100 | 2.0 s, 1.9 s, 1.8 s | 620 ms, 450 ms, 140 ms |
-| `/admin/dashboard` | 82 (79/83/82) | 100 | 100 | 2.5 s, 2.4 s, 2.3 s | 680 ms, 550 ms, 620 ms |
-| `/admin/students` | 88 (81/88/89) | 100 | 100 | 2.3 s, 2.4 s, 2.2 s | 640 ms, 380 ms, 380 ms |
+| `/login` | 95 (94/95/95) | 100 | 100 | 1.8 s, 1.8 s, 1.7 s | 240 ms, 240 ms, 230 ms |
+| `/apply` | 91 (92/91/90) | 100 | 100 | 1.8 s, 1.8 s, 1.8 s | 310 ms, 330 ms, 370 ms |
+| `/admin/dashboard` | 86 (94/84/86) | 100 | 100 | 2.1 s, 2.2 s, 2.2 s | 230 ms, 540 ms, 450 ms |
+| `/admin/students` | 89 (91/73/89) | 100 | 100 | 2.2 s, 2.5 s, 2.2 s | 320 ms, 1,070 ms, 360 ms |
 
-The dashboard passes with little to spare: single runs have been between 75 and 96 on this machine. It is the first page to look at again on staging.
+Single runs vary a lot on this machine: 73 to 91 for the student list here, 75 to 96 for the dashboard in earlier runs. Both pass with little to spare and are the first pages to look at again on staging.
 
 ## Server time per page
 
@@ -71,10 +71,10 @@ These come from one 4-core test machine with the database next to the app. A hos
 
 | | Pages a second | Half within | 95% within | Errors |
 | --- | --- | --- | --- | --- |
-| Reading: a page every 5 seconds each | 11.8 | 95 ms | 519 ms | 0 |
-| Clicking without a pause: every second | 25.7 | 1,383 ms | 2,037 ms | 0 |
+| Reading: a page every 5 seconds each | 11.8 | 84 ms | 360 ms | 0 |
+| Clicking without a pause: every second | 22.9 | 1,731 ms | 2,392 ms | 0 |
 
-The second line is the limit of one process: about 25 pages a second, which is 125 people who open a page every five seconds. The time goes into drawing pages, with no single slow part, so more people need more processes. The test fails on any error, or if 95% while reading takes longer than 1.5 seconds.
+The second line is the limit of one process: about 23 pages a second, which is some 115 people who open a page every five seconds. The time goes into drawing pages, with no single slow part, so more people need more processes. The test fails on any error, or if 95% while reading takes longer than 1.5 seconds.
 
 ## Machine
 
