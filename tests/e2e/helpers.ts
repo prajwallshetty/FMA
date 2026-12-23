@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { E2E_ADMIN_CODE, E2E_SANDBOX } from "./constants";
+import { E2E_SANDBOX } from "./constants";
 
 export const PASSWORD = "DemoPassword123!";
 
@@ -14,11 +14,6 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
-  if (new URL(page.url()).pathname === "/admin-access") {
-    await page.getByLabel(/^Access code/).fill(E2E_ADMIN_CODE);
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.waitForURL(/\/admin\/dashboard$/);
-  }
 }
 
 export async function signOut(page: Page) {

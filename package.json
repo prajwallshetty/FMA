@@ -15,7 +15,6 @@
     "db:seed": "tsx prisma/seed.ts",
     "bootstrap": "tsx scripts/bootstrap.ts",
     "postinstall": "prisma generate",
-    "admin:code": "tsx scripts/admin-code-hash.ts",
     "check:secrets": "tsx scripts/check-secrets.ts"
   },
   "dependencies": {

@@ -1,9 +1,8 @@
 import { execSync, spawn } from "node:child_process";
-import { hash } from "@node-rs/argon2";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { startDatabase } from "../../scripts/dev-db";
-import { E2E_ADMIN_CODE, E2E_DB_PORT, E2E_PORT, E2E_SANDBOX } from "./constants";
+import { E2E_DB_PORT, E2E_PORT, E2E_SANDBOX } from "./constants";
 
 async function main() {
   const dir = path.resolve(".data/postgres-e2e");
@@ -19,7 +18,6 @@ async function main() {
     CRON_SECRET: "e2e-cron-secret",
     SANDBOX_DIR: E2E_SANDBOX,
     ALLOW_SANDBOX: "true",
-    ADMIN_ACCESS_CODE_HASH: Buffer.from(await hash(E2E_ADMIN_CODE, { algorithm: 2 })).toString("base64url"),
   };
   execSync("npx prisma migrate deploy", { env, stdio: "pipe" });
   execSync("npx tsx prisma/seed.ts", { env, stdio: "pipe" });

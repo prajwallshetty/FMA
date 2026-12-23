@@ -241,7 +241,7 @@ Phases follow section 16 of the brief. Progress is tracked in [CHECKLIST.md](CHE
 | Document leakage | Guessing a file URL | Authorization runs before any URL is issued; URLs are signed and expire in 5 minutes |
 | Secret leakage | Key in logs or the client | Server-only env module, logger redaction; no secrets in `NEXT_PUBLIC_*` |
 | Enumeration | "Email not found" | Identical responses on login and forgot-password; no public sign-up |
-| Stolen admin password | Attacker knows an admin's password | Admin Access Code checked on the server after the password; until then the session grants nothing; 5 wrong codes block the account for 15 minutes and alert other admins |
+| Stolen admin password | Attacker knows an admin's password | Sign-in is rate limited per IP and account, passwords are Argon2id hashed, sessions are revocable, and admin actions are audited. Use a long unique password |
 | Invitation abuse | Reused, forwarded or guessed links | 256-bit tokens stored as SHA-256; single use with a conditional update; expiry; revocation and resend kill old links; role and account bound at invite time |
 | CSV formula injection | `=HYPERLINK(...)` in a name | Exported cells are prefixed when they start with a formula trigger |
 | Cron abuse | Public trigger of billing | Bearer `CRON_SECRET`, compared in constant time; jobs are idempotent |
@@ -256,7 +256,7 @@ Phases follow section 16 of the brief. Progress is tracked in [CHECKLIST.md](CHE
 - **`cacheComponents` is off.** Every screen is per-user and the nonce CSP requires dynamic rendering.
 - **Argon2id via `@node-rs/argon2`** because it has prebuilt binaries and no build step.
 
-Accounts, invitations and the Admin Access Code are described in [ACCESS.md](ACCESS.md).
+Accounts, invitations and sessions are described in [ACCESS.md](ACCESS.md).
 
 ## 10. Missing requirements and assumptions
 

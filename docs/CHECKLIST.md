@@ -44,7 +44,7 @@ Status against the brief. "Sandbox" means working through a labelled simulated a
 
 - [x] Public sign-up removed; every account is created by invitation
 - [x] Invitations: hashed single-use tokens, expiry setting, resend, revoke, delivery failures shown, duplicates blocked
-- [x] Admin Access Code after password, rate limited, lockout alerts, audited without the code
+- [x] Single password sign-in for every role; the former Admin Access Code step was removed
 - [x] User Management: invitations, suspend, reactivate, revoke sessions, roles, property assignment
 - [x] Neon: schema migrated (structure identical to local), app verified over the pooler
 - [ ] Neon: data transfer, waiting on the decision about which local records move

@@ -311,10 +311,6 @@ model Session {
   lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
   ipAddress  String?
   userAgent  String?
-  // Admin sessions only: set once the Admin Access Code is verified. The key is a
-  // fingerprint of the configured code, so changing the code forces re-verification.
-  accessVerifiedAt DateTime? @db.Timestamptz(3)
-  accessCodeKey    String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
