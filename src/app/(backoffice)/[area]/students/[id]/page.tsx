@@ -75,7 +75,7 @@ export default async function StudentOverview({ params }: RecordProps) {
             {can(actor, "rent.read") && <LinkButton variant="outline" href={`${base}/students/${id}/financials`}><CreditCard className="size-4" aria-hidden />View payments</LinkButton>}
             {can(actor, "cleaning.manage") && <LinkButton variant="outline" href={`${base}/cleaning/new`}><CalendarClock className="size-4" aria-hidden />Schedule cleaning</LinkButton>}
             {can(actor, "maintenance.create") && <LinkButton variant="outline" href={`${base}/maintenance/new`}>Log maintenance</LinkButton>}
-            <LinkButton variant="outline" href={`${base}/students/${id}/communication`}>Send a message</LinkButton>
+            {can(actor, "notifications.send") ? <LinkButton variant="outline" href={`${base}/messages/send?student=${id}`}>Send a WhatsApp message</LinkButton> : <LinkButton variant="outline" href={`${base}/students/${id}/communication`}>Messages and notes</LinkButton>}
             <LinkButton variant="outline" href={`${base}/students/${id}/activity`}>View activity</LinkButton>
           </div>
         </Panel>

@@ -9,7 +9,7 @@ const TABLES = [
   "DocumentVersion", "Document", "MaintenanceEvent", "MaintenancePhoto", "MaintenanceAssignment", "MaintenanceRequest",
   "CleaningPhoto", "CleaningChecklist", "CleaningTask", "Payment", "PaymentTransaction", "Invoice", "RentSchedule",
   "Contract", "RentalAgreement", "RoomAllocation", "StudentApplication", "Bed", "Room", "PropertyImage",
-  "StaffPropertyAssignment", "Property", "Landlord", "Student", "Invitation", "AuthToken", "Session", "UserRole", "User",
+  "StaffPropertyAssignment", "Property", "Landlord", "Student", "MessageLog", "ReminderRule", "MessageTemplate", "CleaningDuty", "Invitation", "AuthToken", "Session", "UserRole", "User",
 ];
 
 // The suite empties tables between tests. Refuse anything but a local server,

@@ -211,6 +211,39 @@ enum NotificationStatus {
   SKIPPED
 }
 
+// SIMULATED means test mode: the message was recorded but never left the system.
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+  SIMULATED
+}
+
+enum ReminderKind {
+  RENT_BEFORE
+  RENT_DUE
+  RENT_OVERDUE
+  CLEANING_BEFORE
+  CLEANING_DUE
+  CLEANING_MISSED
+  HEATER
+  CHECKIN
+  CHECKOUT
+  AGREEMENT_SIGNING
+  AGREEMENT_EXPIRING
+  DOCUMENT_MISSING
+  CUSTOM
+}
+
+enum DutyStatus {
+  PENDING
+  DONE
+  MISSED
+}
+
 enum WebhookStatus {
   RECEIVED
   PROCESSED
@@ -233,6 +266,8 @@ model User {
   name            String
   phone           String?
   whatsappOptIn   Boolean   @default(false)
+  // When consent was given. Cleared when the student opts out.
+  whatsappOptInAt DateTime? @db.Timestamptz(3)
   // Storage key of the profile photo, served through /api/photos/student/<studentId>.
   photoKey        String?
   emailVerifiedAt DateTime? @db.Timestamptz(3)
@@ -397,6 +432,8 @@ model Student {
   documents    Document[]
   accessLinks  StudentAccessLink[]
   notes        StudentNote[]
+  cleaningDuties CleaningDuty[]
+  messages     MessageLog[]
 
   @@index([status])
 }
@@ -480,6 +517,8 @@ model Property {
   addressLine1 String
   addressLine2 String?
   city         String
+  // IANA zone for scheduling messages about this property. Empty = organization zone.
+  timeZone     String?
   postcode     String
   country      String
   latitude     Decimal?     @db.Decimal(9, 6)
@@ -1037,4 +1076,98 @@ model JobRun {
 
   @@unique([job, periodKey])
   @@index([startedAt])
+}
+
+// ---------------------------------------------------------------- Messaging
+
+// Wording for a message. `whatsappTemplateName` is the name approved with the
+// WhatsApp Business Platform; live sending outside the 24-hour window must use it.
+model MessageTemplate {
+  id                   String       @id @default(cuid())
+  key                  String       @unique
+  name                 String
+  kind                 ReminderKind?
+  body                 String
+  language             String       @default("en")
+  whatsappTemplateName String?
+  whatsappApproved     Boolean      @default(false)
+  updatedAt            DateTime     @updatedAt @db.Timestamptz(3)
+  createdAt            DateTime     @default(now()) @db.Timestamptz(3)
+
+  rules ReminderRule[]
+}
+
+// One automated reminder. `offsetDays` is relative to the event: -7 means seven
+// days before, 0 the day itself, 3 three days after.
+model ReminderRule {
+  id              String       @id @default(cuid())
+  kind            ReminderKind
+  name            String
+  enabled         Boolean      @default(true)
+  offsetDays      Int          @default(0)
+  sendTime        String       @default("09:00")
+  repeatEveryDays Int?
+  propertyIds     String[]
+  studentIds      String[]
+  templateKey     String
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  template MessageTemplate @relation(fields: [templateKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+  messages MessageLog[]
+
+  @@index([kind, enabled])
+}
+
+// Every message the system tries to send, automated or manual. The unique
+// dedupeKey is what stops a reminder going out twice.
+model MessageLog {
+  id                String              @id @default(cuid())
+  ruleId            String?
+  studentId         String?
+  userId            String?
+  channel           NotificationChannel @default(WHATSAPP)
+  kind              ReminderKind?
+  templateKey       String?
+  toAddress         String?
+  body              String
+  status            MessageStatus       @default(QUEUED)
+  provider          String?
+  providerMessageId String?
+  error             String?
+  attempts          Int                 @default(0)
+  dedupeKey         String              @unique
+  scheduledFor      DateTime            @db.Timestamptz(3)
+  sentAt            DateTime?           @db.Timestamptz(3)
+  deliveredAt       DateTime?           @db.Timestamptz(3)
+  readAt            DateTime?           @db.Timestamptz(3)
+  createdById       String?
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+
+  rule    ReminderRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  student Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
+  @@index([studentId, createdAt])
+  @@index([providerMessageId])
+  @@index([createdAt])
+}
+
+// A cleaning turn that belongs to a student (as opposed to CleaningTask, which a
+// cleaner performs). Students mark their own duties done.
+model CleaningDuty {
+  id          String     @id @default(cuid())
+  studentId   String
+  propertyId  String
+  roomId      String?
+  dueDate     DateTime   @db.Date
+  status      DutyStatus @default(PENDING)
+  completedAt DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, dueDate])
+  @@index([status, dueDate])
+  @@index([propertyId, dueDate])
 }

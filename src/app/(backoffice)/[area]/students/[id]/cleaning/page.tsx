@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { Sparkles } from "lucide-react";
 import { EmptyState, LinkButton, ListRow, Panel } from "@/components/layout/page";
+import { ActionButton } from "@/components/forms/form";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { load } from "@/lib/load";
 import { can } from "@/lib/permissions/actor";
+import { markDutyDone } from "@/modules/messaging/actions";
 import { cleaningData } from "@/modules/students/profile";
 
 export const metadata: Metadata = { title: "Student cleaning" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "Student cleaning" };
 export default async function StudentCleaning({ params }: RecordProps) {
   const { actor, base } = await backOffice(params);
   const { id } = await params;
-  const { tasks } = await load(cleaningData(actor, id));
+  const { tasks, duties } = await load(cleaningData(actor, id));
   const now = new Date();
   const open = tasks.filter((t) => !["COMPLETED", "REJECTED"].includes(t.status));
   const upcoming = open.filter((t) => t.scheduledFor >= now).reverse();
@@ -39,11 +41,32 @@ export default async function StudentCleaning({ params }: RecordProps) {
 
   return (
     <div className="grid gap-4">
+      <Panel title="Student cleaning schedule" description="The turns this student is responsible for. Reminders follow this list." flush>
+        {duties.length === 0 ? (
+          <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5">No turns scheduled. Switch on the student cleaning schedule in Settings → Reminders.</p>
+        ) : (
+          <ul>
+            {duties.map((d) => (
+              <ListRow
+                key={d.id}
+                title={formatDate(d.dueDate)}
+                meta={d.completedAt ? `Completed ${formatDateTime(d.completedAt)}` : d.dueDate < now ? "Not completed" : "Upcoming"}
+                trailing={
+                  <span className="flex items-center gap-2">
+                    <StatusBadge status={d.status} />
+                    {d.status !== "DONE" && can(actor, "cleaning.manage") && <ActionButton action={markDutyDone} fields={{ id: d.id }} size="sm">Mark done</ActionButton>}
+                  </span>
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </Panel>
       {tasks.length === 0 && (
         <Panel>
           <EmptyState
             icon={Sparkles}
-            title="No cleaning scheduled for this student's room"
+            title="No professional cleaning scheduled for this room"
             description="Cleaning tasks for the rooms this student has stayed in appear here."
             action={can(actor, "cleaning.manage") ? <LinkButton href={`${base}/cleaning/new`}>Schedule cleaning</LinkButton> : undefined}
           />

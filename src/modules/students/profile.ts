@@ -101,7 +101,8 @@ export async function cleaningData(actor: Actor, id: string) {
         include: { property: { select: { name: true } }, room: { select: { roomNumber: true } }, assignedTo: { select: { name: true } } },
       })
     : [];
-  return { core, tasks };
+  const duties = await db.cleaningDuty.findMany({ where: { studentId: id }, orderBy: { dueDate: "desc" }, take: 60 });
+  return { core, tasks, duties };
 }
 
 export async function maintenanceData(actor: Actor, id: string) {
@@ -117,11 +118,12 @@ export async function maintenanceData(actor: Actor, id: string) {
 
 export async function communicationData(actor: Actor, id: string) {
   const core = await studentCore(actor, id);
-  const [messages, notes] = await Promise.all([
-    db.notification.findMany({ where: { userId: core.user.id }, orderBy: { createdAt: "desc" }, take: 80 }),
+  const [messages, whatsapp, notes] = await Promise.all([
+    db.notification.findMany({ where: { userId: core.user.id, channel: { not: "WHATSAPP" } }, orderBy: { createdAt: "desc" }, take: 80 }),
+    db.messageLog.findMany({ where: { studentId: id }, orderBy: { createdAt: "desc" }, take: 80, include: { rule: { select: { name: true } } } }),
     db.studentNote.findMany({ where: { studentId: id }, orderBy: { createdAt: "desc" }, take: 50, include: { author: { select: { name: true } } } }),
   ]);
-  return { core, messages, notes };
+  return { core, messages, whatsapp, notes };
 }
 
 export type TimelineEvent = { at: Date; kind: "application" | "allocation" | "payment" | "contract" | "stay" | "account" | "note"; title: string; detail?: string };

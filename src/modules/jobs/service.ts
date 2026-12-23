@@ -3,6 +3,8 @@ import { db } from "@/lib/database/client";
 import { isoDate, todayIn } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
+import { generateCleaningDuties, markMissedDuties } from "@/modules/cleaning/duties";
+import { runReminders } from "@/modules/messaging/reminders";
 import { closeAllocation } from "@/modules/allocations/service";
 import { expireContracts } from "@/modules/contracts/service";
 import { expireInvitations } from "@/modules/invitations/service";
@@ -30,8 +32,13 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "end-allocations": endDueAllocations,
   "generate-invoices": (today) => generateInvoices(today),
   "process-overdue": processOverdue,
+  "generate-cleaning-duties": generateCleaningDuties,
+  "mark-missed-duties": markMissedDuties,
   "expire-contracts": () => expireContracts(),
   "expire-invitations": () => expireInvitations(),
+  // The hourly /api/cron/reminders call is what honours each reminder's send time;
+  // this daily run is the safety net if that call is not scheduled.
+  "send-reminders": () => runReminders(),
   "deliver-notifications": () => deliverNotifications(500),
   cleanup,
 };

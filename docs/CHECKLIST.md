@@ -51,6 +51,16 @@ Status against the brief. "Sandbox" means working through a labelled simulated a
 - [ ] Neon: first admin, run `bootstrap` (you enter the password)
 - [ ] Email provider credentials, so invitations reach people
 
+## Messaging and reminders (2026-12-05)
+
+- [x] Student register and profile with eight sections and a secure access link
+- [x] WhatsApp layer with provider adapters, test mode, delivery tracking, failed-message handling and an audit record per message
+- [x] Reminder rules for rent, cleaning, heater and electricity, check-in, check-out, agreements and documents, each editable by an admin
+- [x] Student cleaning schedule with missed-turn alerts to managers
+- [x] Notification centre: history, upcoming, manual send, templates, retry
+- [ ] A WhatsApp Business account, approved templates and credentials, then switch test mode off
+- [ ] Call `/api/cron/reminders` every hour (see MESSAGING.md); the daily job alone sends at most once a day
+
 ## Known gaps
 
 - Live providers are unverified. WhatsApp also needs approved templates, and DATEV output is simplified.

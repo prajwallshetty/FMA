@@ -38,11 +38,16 @@ Audience: the engineer connecting real provider accounts.
 - Microsoft 365: `MS365_TENANT_ID`, `MS365_CLIENT_ID`, `MS365_CLIENT_SECRET`, `MS365_SENDER`. The app needs the `Mail.Send` application permission; restrict it to the sender mailbox.
 - Check: register, reset a password, and receive a rent reminder.
 
-## Twilio WhatsApp
+## WhatsApp
 
-- Variables: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`.
-- Messages go only to users who opted in and have a phone number in international format.
-- **Known gap:** WhatsApp requires pre-approved templates for messages outside a 24-hour customer window. The adapter sends free-form text, which works in the Twilio sandbox but will be rejected in production until templates are approved and mapped.
+The messaging layer is provider-independent: reminders and manual messages go through one interface, and the provider is chosen by configuration. See [MESSAGING.md](MESSAGING.md) for how reminders, templates and the Notification centre work.
+
+- **WhatsApp Business Platform (Meta Cloud API):** `WHATSAPP_META_TOKEN`, `WHATSAPP_META_PHONE_NUMBER_ID`. For delivery receipts and STOP replies, also `WHATSAPP_META_APP_SECRET` and `WHATSAPP_META_VERIFY_TOKEN`, and point the webhook at `<APP_URL>/api/webhooks/whatsapp`.
+- **Twilio:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`. Twilio sends free-form text only; it has no delivery webhook here.
+- `WHATSAPP_PROVIDER=meta|twilio|mock` forces one. With no credentials the test adapter is used.
+- **Test mode is on until an admin turns it off** (Settings → WhatsApp). In test mode nothing leaves the system; messages are recorded as "Not sent (test mode)".
+- Messages go only to students who agreed to WhatsApp and have a valid number, which is stored in international format.
+- Business-initiated reminders need a template approved by Meta. Enter the approved template name in Notification centre → Templates and tick "Approved". Until then a live reminder is recorded as failed with that reason rather than being sent in a form WhatsApp would reject.
 
 ## Accounting
 

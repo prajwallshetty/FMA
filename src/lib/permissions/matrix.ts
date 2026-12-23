@@ -36,6 +36,8 @@ export const PERMISSIONS = {
   "maintenance.manage": "Triage and resolve maintenance requests",
   "documents.read": "View documents",
   "documents.write": "Upload and remove documents",
+  "notifications.read": "View the notification centre and message history",
+  "notifications.send": "Send and schedule WhatsApp messages to students",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -49,7 +51,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     "properties.read", "properties.write", "landlords.read", "allocations.read", "allocations.write",
     "agreements.read", "contracts.write", "rent.read", "rent.write", "reports.read",
     "cleaning.read", "cleaning.manage", "maintenance.read", "maintenance.create", "maintenance.manage",
-    "documents.read", "documents.write",
+    "documents.read", "documents.write", "notifications.read", "notifications.send",
   ],
   LANDLORD: [
     "properties.read", "agreements.read", "reports.financial", "reports.read",

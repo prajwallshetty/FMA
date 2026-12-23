@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -119,11 +120,16 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
   );
 }
 
-export function CheckField({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
+export function CheckField({ name, label, defaultChecked, hint }: { name: string; label: string; defaultChecked?: boolean; hint?: string }) {
+  // A switch for on/off settings. It still posts as a normal "on" field, so the
+  // existing server actions read it exactly as they read a checkbox.
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 rounded border-input accent-[var(--brand)]" />
-      {label}
+    <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-border bg-card px-3.5 py-3 text-sm">
+      <span className="min-w-0">
+        <span className="block font-medium text-primary">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+      <Switch name={name} defaultChecked={defaultChecked} value="on" aria-label={label} />
     </label>
   );
 }

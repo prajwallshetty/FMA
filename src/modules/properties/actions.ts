@@ -22,6 +22,21 @@ const property = z.object({
   description: optionalText(4000),
   amenities: csvList,
   isListed: checkbox,
+  timeZone: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .transform((v) => v || undefined)
+    .refine((v) => {
+      if (!v) return true;
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: v });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Enter a valid time zone, such as Europe/Berlin."),
 });
 
 const room = z.object({ roomNumber: text(20), type: z.enum(RoomType), capacity: integer(1, 20), monthlyRent: money, amenities: csvList });

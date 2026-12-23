@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, Building2, ClipboardList, CreditCard, DoorOpen, FileSignature, FileText, FolderOpen, History, Home, KeyRound, LayoutDashboard, ListChecks, LogIn, Search, Settings, ShieldCheck, Sparkles, UserRound, Users, Wrench, type LucideIcon,
+  BarChart3, Bell, MessageSquare, Building2, ClipboardList, CreditCard, DoorOpen, FileSignature, FileText, FolderOpen, History, Home, KeyRound, LayoutDashboard, ListChecks, LogIn, Search, Settings, ShieldCheck, Sparkles, UserRound, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 import type { RoleName } from "@/generated/prisma/enums";
 
@@ -39,6 +39,7 @@ const backOffice = (area: string, admin: boolean): NavSection[] => [
     items: [
       { label: "Cleaning", href: `/${area}/cleaning`, icon: Sparkles },
       { label: "Maintenance", href: `/${area}/maintenance`, icon: Wrench },
+      { label: "Notification centre", href: `/${area}/messages`, icon: MessageSquare },
     ],
   },
   {
@@ -103,6 +104,7 @@ export const NAV_SECTIONS: Record<RoleName, NavSection[]> = {
       label: "Money & support",
       items: [
         { label: "Payments", href: "/student/payments", icon: CreditCard },
+        { label: "My cleaning", href: "/student/cleaning", icon: Sparkles },
         { label: "Maintenance", href: "/student/maintenance", icon: Wrench },
         { label: "Documents", href: "/student/documents", icon: FileText },
       ],

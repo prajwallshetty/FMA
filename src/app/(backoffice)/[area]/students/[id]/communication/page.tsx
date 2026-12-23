@@ -17,10 +17,28 @@ const CHANNEL = { WHATSAPP: { label: "WhatsApp", icon: MessageCircle }, EMAIL: {
 export default async function StudentCommunication({ params }: RecordProps) {
   const { actor } = await backOffice(params);
   const { id } = await params;
-  const { messages, notes } = await load(communicationData(actor, id));
+  const { messages, whatsapp, notes } = await load(communicationData(actor, id));
   return (
     <div className="grid gap-4">
-      <Panel title="Messages sent to this student" description="WhatsApp, email and in-app notifications, including reminders." flush>
+      <Panel title="WhatsApp" description="Reminders and messages, with delivery status. Messages marked test mode were not actually sent." flush>
+        {whatsapp.length === 0 ? (
+          <EmptyState icon={MessageCircle} title="No WhatsApp messages yet" description="Automated reminders and manual messages appear here." />
+        ) : (
+          <ul>
+            {whatsapp.map((m) => (
+              <ListRow
+                key={m.id}
+                icon={<span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand-ink" aria-hidden><MessageCircle className="size-4" /></span>}
+                title={m.body}
+                meta={`${m.rule?.name ?? "Manual message"} · ${formatDateTime(m.sentAt ?? m.scheduledFor)}${m.error ? ` · ${m.error}` : ""}`}
+                trailing={<StatusBadge status={m.status} />}
+              />
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel title="Email and in-app notifications" flush>
         {messages.length === 0 ? (
           <EmptyState icon={MessageCircle} title="Nothing sent yet" description="Reminders and notices will be listed here with their delivery status." />
         ) : (

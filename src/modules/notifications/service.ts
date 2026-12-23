@@ -17,6 +17,11 @@ export type Notice = {
   link?: string;
   // The same key for the same user and channel never produces a second message.
   dedupeKey: string;
+  // Set when WhatsApp is delivered by another path (the reminder engine) so the
+  // person does not get the same message twice.
+  skipWhatsApp?: boolean;
+  // In-app only: no email and no WhatsApp row.
+  inAppOnly?: boolean;
 };
 
 const MAX_ATTEMPTS = 5;
@@ -33,11 +38,11 @@ export async function notify(notices: Notice | Notice[]) {
   const rows = list.flatMap((notice) => {
     const user = byId.get(notice.userId);
     if (!user) return [];
-    const base = { ...notice };
+    const { skipWhatsApp, inAppOnly, ...base } = notice;
     return [
       { ...base, channel: NotificationChannel.IN_APP, status: "SENT" as const, sentAt: now },
-      { ...base, channel: NotificationChannel.EMAIL, status: "PENDING" as const },
-      ...(user.whatsappOptIn && user.phone ? [{ ...base, channel: NotificationChannel.WHATSAPP, status: "PENDING" as const }] : []),
+      ...(inAppOnly ? [] : [{ ...base, channel: NotificationChannel.EMAIL, status: "PENDING" as const }]),
+      ...(user.whatsappOptIn && user.phone && !skipWhatsApp && !inAppOnly ? [{ ...base, channel: NotificationChannel.WHATSAPP, status: "PENDING" as const }] : []),
     ];
   });
   await db.notification.createMany({ data: rows, skipDuplicates: true });
@@ -84,7 +89,7 @@ export async function deliverNotifications(limit = 100) {
       const url = n.link ? `${appUrl()}${n.link}` : null;
       const text = url ? `${n.body}\n\n${url}` : n.body;
       if (n.channel === "EMAIL") await getEmailProvider().send({ to: n.user.email, subject: n.title, text });
-      if (n.channel === "WHATSAPP" && n.user.phone) await getWhatsAppProvider().send(n.user.phone, `${n.title}\n${text}`);
+      if (n.channel === "WHATSAPP" && n.user.phone) await getWhatsAppProvider().send({ to: n.user.phone, body: `${n.title}\n${text}` });
       await db.notification.update({ where: { id: n.id }, data: { status: "SENT", sentAt: new Date(), lastError: null } });
       sent++;
     } catch (error) {

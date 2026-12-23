@@ -230,6 +230,8 @@ export async function processOverdue(today: Date) {
       body: `${formatMoney(outstanding(invoice), invoice.currency)} was due on ${formatDate(invoice.dueDate)}. Please pay as soon as you can.`,
       link: `/student/payments/${invoice.id}`,
       dedupeKey: `overdue:${invoice.id}:${threshold}`,
+      // WhatsApp overdue reminders come from the configurable reminder rules.
+      skipWhatsApp: true,
     });
   }
   return { marked: marked.count, overdue: overdue.length };

@@ -26,6 +26,7 @@ export type PropertyInput = {
   description?: string;
   amenities: string[];
   isListed: boolean;
+  timeZone?: string;
 };
 
 export type RoomInput = { roomNumber: string; type: RoomType; capacity: number; monthlyRent: number; amenities: string[] };
@@ -133,6 +134,7 @@ export async function createProperty(actor: Actor, input: PropertyInput) {
   const property = await db.property.create({
     data: {
       ...input,
+      timeZone: input.timeZone ?? null,
       // A staff member who creates a property needs to be able to manage it.
       staff: actor.role === RoleName.STAFF ? { create: { userId: actor.userId } } : undefined,
     },
@@ -144,7 +146,7 @@ export async function createProperty(actor: Actor, input: PropertyInput) {
 export async function updateProperty(actor: Actor, id: string, input: PropertyInput) {
   assertCan(actor, "properties.write");
   await assertPropertyAccess(actor, id);
-  await db.property.update({ where: { id }, data: input });
+  await db.property.update({ where: { id }, data: { ...input, timeZone: input.timeZone ?? null } });
   await audit(actor, { action: "property.updated", entityType: "Property", entityId: id });
 }
 

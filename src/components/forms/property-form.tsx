@@ -4,7 +4,7 @@ import { ActionForm, CheckField, Field } from "./form";
 import type { FormAction } from "@/lib/forms/state";
 import type { ReactNode } from "react";
 
-type Values = Partial<{ id: string; landlordId: string; name: string; type: string; addressLine1: string; addressLine2: string | null; city: string; postcode: string; country: string; latitude: string | null; longitude: string | null; description: string | null; amenities: string[]; isListed: boolean }>;
+type Values = Partial<{ id: string; landlordId: string; name: string; type: string; addressLine1: string; addressLine2: string | null; city: string; postcode: string; country: string; latitude: string | null; longitude: string | null; description: string | null; amenities: string[]; isListed: boolean; timeZone: string | null }>;
 
 export function PropertyForm({ action, values, landlords, types, submit }: { action: FormAction; values?: Values; landlords: { value: string; label: string }[]; types: { value: string; label: string }[]; submit: ReactNode }) {
   return (
@@ -20,6 +20,7 @@ export function PropertyForm({ action, values, landlords, types, submit }: { act
       <Field name="postcode" label="Postcode" defaultValue={values?.postcode} required />
       <Field name="latitude" label="Latitude" defaultValue={values?.latitude} hint="Optional" />
       <Field name="longitude" label="Longitude" defaultValue={values?.longitude} hint="Optional" />
+      <Field name="timeZone" label="Time zone" defaultValue={values?.timeZone} hint="Optional. Reminders use this property's local time, for example Europe/Berlin. Leave empty for the organization time zone." className="sm:col-span-2" />
       <Field name="amenities" label="Facilities" defaultValue={values?.amenities?.join(", ")} hint="Separate with commas" className="sm:col-span-2" />
       <Field name="description" label="Description" rows={4} defaultValue={values?.description} className="sm:col-span-2" />
       <CheckField name="isListed" label="Show to students browsing accommodation" defaultChecked={values?.isListed ?? true} />

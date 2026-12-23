@@ -11,6 +11,9 @@ export const SETTING_DEFAULTS = {
   contractExpiryDays: 14,
   invitationExpiryDays: 7,
   reminderDays: [1, 7, 14] as number[],
+  // Students clean their own rooms. When enabled, a duty is created on this weekday
+  // (0 = Sunday … 6 = Saturday), every N weeks, for everyone with an active stay.
+  studentCleaning: { enabled: false, weekday: 6, everyWeeks: 1, missedAlertAfter: 2, propertyIds: [] as string[] },
   cleaningChecklist: ["Floor cleaned", "Bathroom cleaned", "Dust removed", "Windows cleaned", "Bins emptied", "Furniture checked"] as string[],
   agreementTerms:
     "PLACEHOLDER TERMS. This text must be replaced with reviewed legal terms before use.\n\n1. The Student rents the bed described above for the stated period.\n2. Rent is payable monthly in advance by the due date on each invoice.\n3. The Student shall keep the room in good condition and report defects promptly.",

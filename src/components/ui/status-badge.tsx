@@ -23,7 +23,7 @@ const DOTS: Record<Tone, string> = {
 
 const STATUS_TONE: Record<string, Tone> = {
   ACTIVE: "success", PAID: "success", APPROVED: "success", SIGNED: "success", COMPLETED: "success", RESOLVED: "success", SUCCEEDED: "success", IN_SERVICE: "success", PROCESSED: "success", LIVE: "success", ACCEPTED: "success",
-  SENT: "info", SUBMITTED: "brand", REGISTERED: "brand", NEW: "brand", ASSIGNED: "info", UNDER_REVIEW: "info", VIEWED: "info", PARTIALLY_SIGNED: "info", IN_PROGRESS: "info", RESERVED: "info", ALLOCATED: "info", APPLICANT: "info", MEDIUM: "info",
+  DELIVERED: "success", READ: "success", QUEUED: "info", SIMULATED: "warning", SENT: "info", SUBMITTED: "brand", REGISTERED: "brand", NEW: "brand", ASSIGNED: "info", UNDER_REVIEW: "info", VIEWED: "info", PARTIALLY_SIGNED: "info", IN_PROGRESS: "info", RESERVED: "info", ALLOCATED: "info", APPLICANT: "info", MEDIUM: "info",
   PENDING: "warning", PARTIALLY_PAID: "warning", ADDITIONAL_INFO_REQUIRED: "warning", REQUIRES_ATTENTION: "warning", WAITING_FOR_PARTS: "warning", HIGH: "warning", SANDBOX: "warning", EXPIRED: "warning",
   OVERDUE: "danger", REJECTED: "danger", FAILED: "danger", URGENT: "danger", OUT_OF_SERVICE: "danger", SUSPENDED: "danger",
   CANCELLED: "neutral", REVOKED: "neutral", CLOSED: "neutral", ENDED: "neutral", FORMER: "neutral", DRAFT: "neutral", SKIPPED: "neutral", IGNORED: "neutral", LOW: "neutral",
@@ -38,6 +38,8 @@ const LABELS: Record<string, string> = {
   PARTIALLY_SIGNED: "Partly signed",
   PARTIALLY_PAID: "Part paid",
   REQUIRES_ATTENTION: "Needs attention",
+  SIMULATED: "Not sent (test mode)",
+  SKIPPED: "Not sent",
 };
 
 export function StatusBadge({ status, label, tone, dot = true }: { status: string; label?: string; tone?: Tone; dot?: boolean }) {
