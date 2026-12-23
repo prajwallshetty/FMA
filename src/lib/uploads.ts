@@ -30,3 +30,14 @@ export async function storeUpload(file: FormDataEntryValue | null, prefix: strin
     sha256: sha256(bytes),
   };
 }
+
+const MAX_PHOTOS = 8;
+
+/** Stores every image in the form's "photos" field and returns their keys. */
+export async function storePhotos(form: FormData, prefix: string, userId: string) {
+  const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > MAX_PHOTOS) throw new DomainError(`Add at most ${MAX_PHOTOS} photos at a time.`, { photos: `At most ${MAX_PHOTOS} photos.` });
+  const keys: string[] = [];
+  for (const file of files) keys.push((await storeUpload(file, prefix, IMAGE_TYPES, userId, "photos")).storageKey);
+  return keys;
+}

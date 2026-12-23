@@ -1,13 +1,10 @@
 "use server";
 import { z } from "zod";
-import { DomainError } from "@/lib/errors";
 import { action } from "@/lib/forms/action";
 import { checkbox, date, id, money, optionalText, text } from "@/lib/forms/fields";
-import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
+import { storePhotos } from "@/lib/uploads";
 import { RoomStatus } from "@/generated/prisma/enums";
 import * as service from "./service";
-
-const MAX_PHOTOS = 8;
 
 const inventory = z
   .string()
@@ -23,14 +20,6 @@ const inventory = z
   .pipe(z.array(z.object({ item: text(120), condition: text(60), quantity: z.number().int().min(0).max(99), notes: optionalText(200) })).max(60));
 
 const optionalMoney = z.preprocess((v) => (typeof v === "string" && v.trim() ? v : "0"), money);
-
-async function storePhotos(form: FormData, prefix: string, userId: string) {
-  const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
-  if (files.length > MAX_PHOTOS) throw new DomainError(`Add at most ${MAX_PHOTOS} photos at a time.`, { photos: `At most ${MAX_PHOTOS} photos.` });
-  const keys: string[] = [];
-  for (const file of files) keys.push((await storeUpload(file, prefix, IMAGE_TYPES, userId, "photos")).storageKey);
-  return keys;
-}
 
 export const submitCheckIn = action(
   {

@@ -4,6 +4,7 @@ import { isoDate, todayIn } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getSettings } from "@/lib/settings";
 import { findEndingStays, runAutomations } from "@/modules/automation/engine";
+import { remindInspections } from "@/modules/inspections/service";
 import { closeAllocation } from "@/modules/allocations/service";
 import { generateDueCleaningTasks, markMissedCleaning } from "@/modules/cleaning/service";
 import { expireContracts } from "@/modules/contracts/service";
@@ -43,6 +44,7 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "generate-cleaning": () => generateDueCleaningTasks(),
   "mark-missed-cleaning": () => markMissedCleaning(),
   "find-ending-stays": findEndingStays,
+  "remind-inspections": remindInspections,
   "expire-contracts": () => expireContracts(),
   "expire-invitations": () => expireInvitations(),
   "deliver-notifications": () => deliverNotifications(500),

@@ -3,10 +3,11 @@ import Link from "next/link";
 import { BedDouble, Building2, ChevronRight, CreditCard, FileSignature, Wallet } from "lucide-react";
 import { EmptyState, Kpi, KpiGrid, Panel } from "@/components/layout/page";
 import { AgreementCard, canSign } from "@/components/portal/agreement-card";
+import { PortalTabs } from "@/components/portal/tabs";
 import { PortalShell, PortalUnavailable } from "@/components/portal/shell";
 import { RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate, formatDateTime, formatMoney, titleCase } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { inspectAccessToken } from "@/modules/access/service";
@@ -18,8 +19,8 @@ export const metadata: Metadata = { title: "Landlord Portal" };
 
 const TABS = ["properties", "finance", "agreements", "maintenance", "documents"];
 
-export default async function LandlordPortalPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string }> }) {
-  const [{ token }, { tab }] = await Promise.all([params, searchParams]);
+export default async function LandlordPortalPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
   const check = await inspectAccessToken(token, AccessSubjectType.LANDLORD);
   if (check.state !== "valid" || !check.record.landlord) {
     return <PortalUnavailable state={check.state === "valid" ? "invalid" : check.state} />;
@@ -48,7 +49,7 @@ export default async function LandlordPortalPage({ params, searchParams }: { par
           <Kpi icon={CreditCard} label="Outstanding rent" value={formatMoney(data.outstanding, data.currency)} tone={data.outstanding > 0 ? "warning" : undefined} />
         </KpiGrid>
 
-        <Tabs key={tab} defaultValue={TABS.includes(tab ?? "") ? tab : "properties"} className="gap-4">
+        <PortalTabs tabs={TABS}>
           <TabsList>
             <TabsTrigger value="properties">Properties</TabsTrigger>
             <TabsTrigger value="finance">Rent</TabsTrigger>
@@ -196,7 +197,7 @@ export default async function LandlordPortalPage({ params, searchParams }: { par
               )}
             </Panel>
           </TabsContent>
-        </Tabs>
+        </PortalTabs>
     </PortalShell>
   );
 }

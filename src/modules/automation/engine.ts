@@ -115,8 +115,10 @@ async function execute(run: Prisma.AutomationRunGetPayload<{ include: { rule: tr
   const steps = checkConditions(rule.trigger, conditions, facts, currency);
   if (steps.some((s) => !s.ok)) return skip("A condition was not met, so nothing was sent.", facts, steps);
   // Each message has a fixed key, so a repeated run never writes to anyone twice.
-  for (const [i, action] of actions.entries()) steps.push(await perform(action, facts, `automation:${run.id}:${i}`, organizationName));
-  return { status: "SUCCEEDED", steps, facts };
+  const sent: Step[] = [];
+  for (const [i, action] of actions.entries()) sent.push(await perform(action, facts, `automation:${run.id}:${i}`, organizationName));
+  // Reaching nobody is not a success, and must not look like one in the history.
+  return { status: sent.some((s) => s.ok) ? "SUCCEEDED" : "SKIPPED", steps: [...steps, ...sent], facts };
 }
 
 async function executeRuns(limit: number, now: Date) {

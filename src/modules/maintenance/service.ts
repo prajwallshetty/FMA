@@ -67,7 +67,8 @@ export async function getMaintenance(actor: Actor, id: string) {
   return request;
 }
 
-export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
+/** `link` runs in the same transaction, for a record that must point at the new request. */
+export async function createMaintenance(actor: Actor, input: MaintenanceInput, link?: (tx: Prisma.TransactionClient, id: string) => Promise<void>) {
   assertCan(actor, "maintenance.create");
   if (!input.propertyId) throw new DomainError("Choose a property.", { propertyId: "Choose a property." });
   await assertPropertyAccess(actor, input.propertyId);
@@ -75,19 +76,25 @@ export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
   if (roomId && !(await db.room.findFirst({ where: { id: roomId, propertyId: input.propertyId } }))) {
     throw new DomainError("That room is not in this property.", { roomId: "Choose a room in this property." });
   }
-  const request = await db.maintenanceRequest.create({
-    data: {
-      propertyId: input.propertyId,
-      roomId,
-      reportedById: actor.userId,
-      category: input.category,
-      priority: input.priority ?? MaintenancePriority.MEDIUM,
-      title: input.title,
-      description: input.description,
-      events: { create: { actorId: actor.userId, type: "STATUS_CHANGE", message: "Request reported" } },
-    },
+  const propertyId = input.propertyId;
+  const request = await db.$transaction(async (tx) => {
+    const created = await tx.maintenanceRequest.create({
+      data: {
+        propertyId,
+        roomId,
+        reportedById: actor.userId,
+        category: input.category,
+        priority: input.priority ?? MaintenancePriority.MEDIUM,
+        title: input.title,
+        description: input.description,
+        events: { create: { actorId: actor.userId, type: "STATUS_CHANGE", message: "Request reported" } },
+      },
+    });
+    await link?.(tx, created.id);
+    await audit(actor, { action: "maintenance.created", entityType: "MaintenanceRequest", entityId: created.id }, tx);
+    await recordEvent("maintenance.created", created.id, tx);
+    return created;
   });
-  await audit(actor, { action: "maintenance.created", entityType: "MaintenanceRequest", entityId: request.id });
   await notifyManagers(input.propertyId, {
     type: "maintenance.created",
     title: "New maintenance request",
@@ -95,7 +102,6 @@ export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
     link: `/bo/maintenance/${request.id}`,
     dedupeKey: `maintenance:${request.id}`,
   });
-  await recordEvent("maintenance.created", request.id);
   await processEventsSoon();
   return request;
 }

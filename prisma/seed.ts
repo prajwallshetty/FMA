@@ -483,6 +483,18 @@ async function main() {
     });
   }
 
+  const today = new Date();
+  const visit = (roomId: string | null, propertyId: string, type: "ROUTINE" | "SAFETY" | "CLEANLINESS", days: number) => ({ roomId, propertyId, type, scheduledFor: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + days, 10)), createdById: manager.id });
+  await prisma.roomInspection.create({
+    data: { ...visit(beds[0].roomId, beds[0].room.propertyId, "ROUTINE", 5), message: "Please make sure we can reach the heating and the windows.", checklist: ["Walls, floor and ceiling", "Windows and blinds", "Heating", "Lights and sockets", "Water and drains", "Furniture"].map((label) => ({ label, ok: null })) },
+  });
+  await prisma.roomInspection.create({
+    data: {
+      ...visit(null, beds[0].room.propertyId, "SAFETY", -12), status: "COMPLETED", result: "ACTION_NEEDED", completedAt: new Date(), completedById: manager.id, findings: "Escape routes clear: Bicycles in the hallway on the first floor.",
+      checklist: [{ label: "Smoke detector present and working", ok: true }, { label: "Escape routes clear", ok: false, note: "Bicycles in the hallway on the first floor." }, { label: "Fire extinguisher in date", ok: true }],
+    },
+  });
+
   const studentToken = await issueSeedToken("STUDENT", students[0].id, admin.id);
   const landlordToken = await issueSeedToken("LANDLORD", landlord.id, admin.id);
   console.log("Seed complete.");

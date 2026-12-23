@@ -4,13 +4,15 @@ import { BedDouble, CalendarClock, ChevronRight, CreditCard, FileSignature, Spar
 import { ActionButton, ActionForm, CheckField, Field } from "@/components/forms/form";
 import { EmptyState, Facts, Kpi, KpiGrid, Panel } from "@/components/layout/page";
 import { AgreementCard, canSign } from "@/components/portal/agreement-card";
+import { ActivityCalendar, TodoList } from "@/components/portal/todo";
+import { PortalTabs } from "@/components/portal/tabs";
 import { PortalShell, PortalUnavailable } from "@/components/portal/shell";
 import { InspectionDetails } from "@/components/portal/inspection-details";
 import { PortalVerificationButton } from "@/components/portal/verification-button";
 import { enumOptions, RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate, formatDateTime, formatMoney, isoDate, titleCase } from "@/lib/format";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatDate, formatDateTime, formatMoney, isoDate, titleCase, todayIn } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { inspectAccessToken } from "@/modules/access/service";
 import { portalStay } from "@/modules/allocations/service";
@@ -27,6 +29,7 @@ import {
   updateStudentPortalProfile,
   uploadPortalCleaningPhoto,
 } from "@/modules/portal/actions";
+import { monthFrom, studentTodo } from "@/modules/portal/todo";
 import { studentPortalFinancials } from "@/modules/rent/service";
 import { outstanding } from "@/modules/rent/status";
 import { db } from "@/lib/database/client";
@@ -34,10 +37,10 @@ import { AccessSubjectType, MaintenanceCategory, MaintenancePriority } from "@/g
 
 export const metadata: Metadata = { title: "Student Portal" };
 
-const TABS = ["overview", "rent", "agreements", "cleaning", "maintenance", "profile"];
+const TABS = ["overview", "todo", "rent", "agreements", "cleaning", "maintenance", "profile"];
 
-export default async function StudentPortalPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string }> }) {
-  const [{ token }, { tab }] = await Promise.all([params, searchParams]);
+export default async function StudentPortalPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string | string[]; month?: string | string[] }> }) {
+  const [{ token }, { month }] = await Promise.all([params, searchParams]);
   const check = await inspectAccessToken(token, AccessSubjectType.STUDENT);
   if (check.state !== "valid" || !check.record.student) {
     return <PortalUnavailable state={check.state === "valid" ? "invalid" : check.state} />;
@@ -55,6 +58,10 @@ export default async function StudentPortalPage({ params, searchParams }: { para
     db.document.findMany({ where: { studentId: student.id, deletedAt: null }, orderBy: { updatedAt: "desc" } }),
   ]);
 
+  const shown = monthFrom(typeof month === "string" ? month : undefined, todayIn(settings.timeZone));
+  const plan = await studentTodo({ studentId: student.id, name: student.name, stay: allocation, financials, contracts, cleaning: cleaningTasks }, shown);
+  const link = (to: string) => `/student/${token}?tab=${to}`;
+  const repairs = maintenance.filter((m) => !["RESOLVED", "CLOSED"].includes(m.status));
   const room = allocation?.bed.room;
   const openCleaning = cleaningTasks.filter((t) => ["ASSIGNED", "MISSED"].includes(t.status) && !t.verifiedById).length;
   const toSign = contracts.filter((c) => canSign(c, "STUDENT"));
@@ -62,7 +69,7 @@ export default async function StudentPortalPage({ params, searchParams }: { para
   return (
     <PortalShell organization={settings.organizationName} title={`Hello, ${student.name.split(" ")[0]}`} badge={<StatusBadge status={student.status} />}>
         {toSign.length > 0 && (
-          <Link href={`/student/${token}?tab=agreements`} className="bg-brand-gradient mb-4 flex items-center gap-3 rounded-2xl px-4 py-3.5 text-white shadow-coral">
+          <Link href={link("agreements")} className="bg-brand-gradient mb-4 flex items-center gap-3 rounded-2xl px-4 py-3.5 text-white shadow-coral">
             <FileSignature className="size-6 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 text-sm">
               <span className="block font-semibold">{toSign.length === 1 ? "An agreement needs your signature" : `${toSign.length} agreements need your signature`}</span>
@@ -93,9 +100,10 @@ export default async function StudentPortalPage({ params, searchParams }: { para
           <Kpi icon={Sparkles} label="Cleaning to do" value={openCleaning} tone={openCleaning > 0 ? "brand" : "success"} />
         </KpiGrid>
 
-        <Tabs key={tab} defaultValue={TABS.includes(tab ?? "") ? tab : "overview"} className="gap-4">
+        <PortalTabs tabs={TABS}>
           <TabsList>
             <TabsTrigger value="overview">Home</TabsTrigger>
+            <TabsTrigger value="todo">To do{plan.todo.length > 0 && <span className="tabular rounded-full bg-brand-ink px-1.5 text-xs font-bold text-white">{plan.todo.length}</span>}</TabsTrigger>
             <TabsTrigger value="rent">Rent</TabsTrigger>
             <TabsTrigger value="agreements">Agreements</TabsTrigger>
             <TabsTrigger value="cleaning">Cleaning</TabsTrigger>
@@ -105,6 +113,9 @@ export default async function StudentPortalPage({ params, searchParams }: { para
 
           {/* 1. Overview & Check-in / Check-out */}
           <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
+            <Panel title="What to do next" flush className="lg:col-span-2" actions={<Link href={link("todo")} className="text-sm font-medium text-brand-ink hover:underline">Everything and calendar</Link>}>
+              <TodoList entries={plan.todo.slice(0, 3)} today={plan.today} link={link} empty="Nothing to do right now" />
+            </Panel>
             <Panel title="Your room">
               {room && allocation ? (
                 <Facts
@@ -190,6 +201,36 @@ export default async function StudentPortalPage({ params, searchParams }: { para
                 </ul>
               )}
             </Panel>
+          </TabsContent>
+
+          {/* What the student is responsible for, and when */}
+          <TabsContent value="todo" className="grid items-start gap-4 lg:grid-cols-3">
+            <div className="grid gap-4 lg:col-span-2">
+              <Panel title="To do" description="Now and in the next 30 days" flush>
+                <TodoList entries={plan.todo} today={plan.today} link={link} empty="You are up to date" />
+              </Panel>
+              <ActivityCalendar month={shown} today={plan.today} entries={plan.calendar} base={link("todo")} />
+            </div>
+            <div className="grid gap-4">
+              <Panel title="Good to know" flush>
+                <TodoList entries={plan.coming} today={plan.today} link={link} empty="No visits or other dates in the next 30 days" />
+              </Panel>
+              {plan.energyTip && <Panel title="Heating and electricity"><p className="text-sm">{plan.energyTip}</p></Panel>}
+              <Panel title="Your open repairs" flush>
+                {repairs.length === 0 ? <EmptyState title="No open repairs" /> : (
+                  <ul>
+                    {repairs.map((m) => (
+                      <li key={m.id} className="border-b border-border last:border-0">
+                        <Link href={link("maintenance")} className="block px-4 py-3 hover:bg-brand-soft/45 sm:px-5">
+                          <span className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-primary">{m.title}</span><StatusBadge status={m.status} /></span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{m.events.at(-1)?.message ?? "Reported"} · {formatDateTime(m.events.at(-1)?.createdAt ?? m.createdAt)}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            </div>
           </TabsContent>
 
           {/* 2. Rent, Deposits & Payment History */}
@@ -414,7 +455,7 @@ export default async function StudentPortalPage({ params, searchParams }: { para
               </ActionForm>
             </Panel>
           </TabsContent>
-        </Tabs>
+        </PortalTabs>
     </PortalShell>
   );
 }

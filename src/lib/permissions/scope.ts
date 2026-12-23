@@ -72,6 +72,10 @@ export function maintenanceScope(actor: Actor): Prisma.MaintenanceRequestWhereIn
   return { property: propertyScope(actor) };
 }
 
+export function inspectionScope(actor: Actor): Prisma.RoomInspectionWhereInput {
+  return { property: propertyScope(actor) };
+}
+
 export function checkInScope(actor: Actor): Prisma.CheckInWhereInput {
   return { property: propertyScope(actor) };
 }

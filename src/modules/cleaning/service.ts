@@ -249,12 +249,14 @@ export async function addInspectionPhoto(actor: Actor, taskId: string, storageKe
 // ------------------------------------------------------------------ Student portal cleaning actions
 
 export async function studentCleaningTasks(studentId: string) {
-  return db.cleaningTask.findMany({
+  // The latest 100, shown oldest first: after a long stay the coming turns must not fall off the end.
+  const tasks = await db.cleaningTask.findMany({
     where: { studentId },
     include,
-    orderBy: { scheduledFor: "asc" },
+    orderBy: { scheduledFor: "desc" },
     take: 100,
   });
+  return tasks.reverse();
 }
 
 /** A turn the system marked as missed can still be finished late; one a manager closed cannot. */

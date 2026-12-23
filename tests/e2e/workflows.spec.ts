@@ -312,3 +312,96 @@ test("landlord portal link isolates properties and admin manages managers/settin
   await expect(page.getByText("Spree Campus House").first()).toBeVisible();
   await expect(page.getByText("Isar Residence")).toHaveCount(0);
 });
+
+test("inspection: manager plans it, the student sees it, a problem becomes a repair and shows in the operations centre", async ({ page, browser }) => {
+  const problems = trackProblems(page);
+  await signIn(page, "manager@example.com");
+  await page.goto("/manager/operations");
+  await page.getByRole("table").getByRole("link", { name: /Spree Campus House/ }).click();
+  await page.getByRole("link", { name: "Plan an inspection" }).click();
+  await expect(page.getByLabel(/^Property/)).toHaveValue(/^c/);
+  // The checklist follows the kind of inspection.
+  await page.getByLabel(/^Kind of inspection/).selectOption({ label: "Safety" });
+  await expect(page.getByLabel("Checklist")).toHaveValue(/Smoke detector/);
+  await page.getByLabel("Checklist").fill("Smoke detector\nEscape route");
+  const at = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel(/^Date and time/).fill(`${at}T10:15`);
+  await page.getByLabel("Message to the residents").fill("Please clear the hallway.");
+  await page.getByRole("button", { name: "Plan inspection" }).click();
+  await page.waitForURL(/\/inspections\/c/);
+  const inspection = page.url();
+
+  // A resident finds it in their list and in their calendar.
+  const resident = page.getByRole("link", { name: "Sofia Rossi" });
+  await resident.click();
+  await page.getByRole("button", { name: /Generate & email|Resend link by email|Generate link|Regenerate link/ }).first().click();
+  const portal = new URL(await page.getByLabel("Generated secure link").inputValue()).pathname;
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
+  await phone.goto(portal);
+  await phone.getByRole("tab", { name: /To do/ }).click();
+  await expect(phone.getByText("Inspection of the building").filter({ visible: true }).first()).toBeVisible();
+  await expect(phone.getByText("Please clear the hallway.")).toBeVisible();
+  await phone.getByRole("link", { name: "Next month" }).click();
+  await expect(phone).toHaveURL(/month=\d{4}-\d{2}/);
+  await expect(phone.getByRole("tab", { name: /To do/ })).toHaveAttribute("aria-selected", "true");
+  // Tabs keep working after switching by hand and by link.
+  await phone.getByRole("tab", { name: "Home" }).click();
+  await phone.getByRole("link", { name: "Everything and calendar" }).click();
+  await expect(phone.getByRole("tab", { name: /To do/ })).toHaveAttribute("aria-selected", "true");
+
+  await page.goto(inspection);
+  await page.getByRole("group", { name: "Smoke detector" }).getByLabel("In order").check();
+  await page.getByRole("group", { name: "Escape route" }).getByLabel("Problem").check();
+  await page.getByLabel("What is wrong?").filter({ visible: true }).fill("Blocked by a shelf");
+  await page.getByLabel("Photos").setInputFiles({ name: "hall.png", mimeType: "image/png", buffer: PNG });
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await expect(page.getByText("Escape route: Blocked by a shelf")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  await page.getByLabel(/^Title/).fill("Clear the escape route");
+  await page.getByLabel(/^Category/).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Start repair" }).click();
+  await page.waitForURL(/\/maintenance\/c/);
+  await page.goto("/manager/operations");
+  await page.getByRole("table").getByRole("link", { name: /Spree Campus House/ }).click();
+  await expect(page.getByRole("link", { name: /Clear the escape route/ })).toBeVisible();
+  expect(problems, problems.join("\n")).toEqual([]);
+});
+
+test("automation: admin builds a rule, previews it, switches it on and sees the result in the history", async ({ page }) => {
+  const problems = trackProblems(page);
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin/settings/automations/new");
+  await page.getByRole("link", { name: /^Problem reported/ }).click();
+  const name = `Heating first ${Date.now()}`;
+  await page.getByLabel(/^Name/).fill(name);
+  await page.getByRole("button", { name: "Add condition" }).click();
+  await page.getByLabel(/^Only if/).selectOption({ label: "Category" });
+  await page.getByLabel(/^Value/).selectOption({ label: "Heating" });
+  await page.getByLabel(/^Tell/).selectOption({ label: "The property's managers" });
+  await page.getByLabel(/^Subject/).fill("Heating problem at {property}");
+  await page.getByLabel(/^Message/).fill("{nonsense}");
+  await page.getByRole("button", { name: "Save automation" }).click();
+  await expect(page.getByText(/Unknown placeholder/)).toBeVisible();
+  await page.getByLabel(/^Message/).fill("{problem} needs a look.");
+  await page.getByRole("button", { name: "Save automation" }).click();
+  await page.waitForURL(/automations\/c/);
+  await expect(page.getByText(/It would send/)).toBeVisible();
+  await page.getByRole("switch").first().click();
+  await toast(page, "Automation switched on.");
+
+  await page.goto("/admin/maintenance/new");
+  await page.getByLabel(/^Property/).selectOption({ label: "Spree Campus House" });
+  await page.getByLabel(/^Category/).selectOption({ label: "Heating" });
+  await page.getByLabel(/^(Title|Summary)/).fill("Radiator is cold");
+  await page.getByLabel(/^Description/).fill("Since this morning");
+  await page.locator("main form button[type=submit]").first().click();
+  await page.waitForURL(/\/maintenance\/c/);
+  await page.goto("/admin/settings/automations/history");
+  const row = page.getByRole("row", { name: new RegExp(name) });
+  await expect(row).toContainText("Radiator is cold");
+  await expect(row).toContainText("Done");
+  await expect(row).toContainText(/Email: (\d+ )?Sent/);
+  await page.goto("/admin/notifications");
+  await expect(page.getByText("Heating problem at Spree Campus House").first()).toBeVisible();
+  expect(problems, problems.join("\n")).toEqual([]);
+});

@@ -216,6 +216,15 @@ describe("automation engine", () => {
     expect(new Set(told.map((n) => n.link))).toEqual(new Set([`/bo/maintenance/${ignored.id}`]));
   });
 
+  it("does not call it done when there was nobody to tell", async () => {
+    await only({ trigger: "maintenance.created" , actions: [{ to: "student", title: "{problem}", body: "Seen", email: true, whatsapp: false }] });
+    await createMaintenance(w.managerA, { category: "PLUMBING", title: "Tap", description: "x", propertyId: w.propertyA.id });
+    await runAutomations();
+    const [run] = await runs();
+    expect(run.status).toBe("SKIPPED");
+    expect(JSON.stringify(run.steps)).toContain("No student is involved");
+  });
+
   it("notices stays that are ending once per end date", async () => {
     const app = await approvedApplication(w.studentA.id, w.propertyA.id);
     const stay = await allocateRoom(w.managerA, { applicationId: app.id, bedId: w.propertyA.rooms[0].beds[0].id, startDate: addDays(today(), -30), endDate: addDays(today(), 40), depositAmount: 0 });

@@ -30,6 +30,7 @@ export default async function PropertyPage({ params }: RecordProps) {
         crumbs={[{ label: "Properties", href: `${base}/properties` }, { label: p.name }]}
         actions={
           <>
+            <LinkButton variant="outline" href={`${base}/properties/${id}/operations`}>Operations</LinkButton>
             <LinkButton variant="outline" href={`${base}/properties/${id}/edit`}>Edit</LinkButton>
             {p.archivedAt ? <ActionButton action={restoreProperty} fields={{ id }} size="lg">Restore</ActionButton> : (
               <ActionButton action={archiveProperty} fields={{ id }} variant="destructive" size="lg" confirm={{ title: "Archive this property?", description: "It will be hidden from applications and lists. Properties with live allocations cannot be archived.", label: "Archive" }}>Archive</ActionButton>

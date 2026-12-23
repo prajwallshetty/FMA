@@ -11,6 +11,7 @@ const ITEMS: [string, string, Permission][] = [
   ["Allocate room", "allocations/new", "allocations.write"],
   ["New cleaning task", "cleaning/new", "cleaning.manage"],
   ["New maintenance request", "maintenance/new", "maintenance.create"],
+  ["Plan an inspection", "inspections/new", "checkin.write"],
   ["Check-in / Check-out", "check-in-out", "checkin.write"],
   ["Add property", "properties/new", "properties.write"],
 ];

@@ -24,9 +24,9 @@ const DOTS: Record<Tone, string> = {
 const STATUS_TONE: Record<string, Tone> = {
   VERIFIED: "success", AVAILABLE: "success", HELD: "success", PASS: "success", SCHEDULED: "info", REVIEWED: "info", ROOM_ALLOCATED: "info", AGREEMENT_SENT: "info", MOVE_IN_READY: "info", OCCUPIED: "info", PARTIALLY_REFUNDED: "warning", REPORTED: "warning", MAINTENANCE: "warning", BLOCKED: "warning", DECLINED: "danger", MISSED: "danger", FORFEITED: "danger", FAIL: "danger", UNAVAILABLE: "neutral", REFUNDED: "neutral", NOT_TESTED: "neutral",
   ACTIVE: "success", PAID: "success", APPROVED: "success", SIGNED: "success", COMPLETED: "success", RESOLVED: "success", SUCCEEDED: "success", IN_SERVICE: "success", PROCESSED: "success", LIVE: "success", ACCEPTED: "success",
-  DELIVERED: "success", READ: "success", QUEUED: "info", SIMULATED: "warning", SENT: "info", SUBMITTED: "brand", REGISTERED: "brand", NEW: "brand", ASSIGNED: "info", UNDER_REVIEW: "info", VIEWED: "info", PARTIALLY_SIGNED: "info", IN_PROGRESS: "info", RESERVED: "info", ALLOCATED: "info", APPLICANT: "info", MEDIUM: "info",
+  DELIVERED: "success", READ: "success", PASSED: "success", QUEUED: "info", SIMULATED: "warning", SENT: "info", SUBMITTED: "brand", REGISTERED: "brand", NEW: "brand", ASSIGNED: "info", UNDER_REVIEW: "info", VIEWED: "info", PARTIALLY_SIGNED: "info", IN_PROGRESS: "info", RESERVED: "info", ALLOCATED: "info", APPLICANT: "info", MEDIUM: "info",
   PENDING: "warning", PARTIALLY_PAID: "warning", ADDITIONAL_INFO_REQUIRED: "warning", REQUIRES_ATTENTION: "warning", WAITING_FOR_PARTS: "warning", HIGH: "warning", SANDBOX: "warning", EXPIRED: "warning",
-  OVERDUE: "danger", REJECTED: "danger", FAILED: "danger", URGENT: "danger", OUT_OF_SERVICE: "danger", SUSPENDED: "danger",
+  ACTION_NEEDED: "danger", OVERDUE: "danger", REJECTED: "danger", FAILED: "danger", URGENT: "danger", OUT_OF_SERVICE: "danger", SUSPENDED: "danger",
   CANCELLED: "neutral", REVOKED: "neutral", CLOSED: "neutral", ENDED: "neutral", FORMER: "neutral", DRAFT: "neutral", SKIPPED: "neutral", IGNORED: "neutral", LOW: "neutral",
 };
 

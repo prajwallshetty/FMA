@@ -1,9 +1,11 @@
 import {
   BarChart3,
   BedDouble,
+  Activity,
   Building2,
   ClipboardCheck,
   ClipboardList,
+  SearchCheck,
   CreditCard,
   FileSignature,
   KeyRound,
@@ -61,8 +63,10 @@ export function navSections(role: RoleName, permissions: string[]): NavSection[]
     {
       label: "Operations",
       items: [
+        { label: "Operations centre", short: "Operations", href: `/${area}/operations`, icon: Activity, permission: "properties.read" },
         { label: "Cleaning", href: `/${area}/cleaning`, icon: Sparkles, permission: "cleaning.read" },
         { label: "Maintenance", href: `/${area}/maintenance`, icon: Wrench, permission: "maintenance.read" },
+        { label: "Inspections", href: `/${area}/inspections`, icon: SearchCheck, permission: "checkin.read" },
         { label: "Notification centre", href: `/${area}/messages`, icon: MessageSquare, permission: "notifications.read" },
       ],
     },

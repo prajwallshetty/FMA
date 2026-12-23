@@ -153,7 +153,7 @@ export async function photoUrl(actor: Actor, kind: string, id: string) {
     const photo = await db.inspectionPhoto.findFirst({
       where: {
         id,
-        OR: [{ checkIn: { property: propertyScope(actor) } }, { checkOut: { property: propertyScope(actor) } }],
+        OR: [{ checkIn: { property: propertyScope(actor) } }, { checkOut: { property: propertyScope(actor) } }, { roomInspection: { property: propertyScope(actor) } }],
       },
     });
     key = photo?.storageKey;

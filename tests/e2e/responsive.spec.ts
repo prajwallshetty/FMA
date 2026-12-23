@@ -75,9 +75,9 @@ async function details(page: Page, lists: string[]) {
 const ADMIN = {
   "residents": ["dashboard", "students", "students/new", "applications", "check-in-out", "allocations", "allocations/new"],
   "portfolio": ["properties", "properties?view=table", "properties/new", "rooms", "landlords", "landlords/new", "contracts", "documents"],
-  "operations": ["rent", "payments", "cleaning", "cleaning/new", "maintenance", "maintenance/new", "reports", "notifications", "search?q=Berlin"],
+  "operations": ["operations", "inspections", "inspections/new", "rent", "payments", "cleaning", "cleaning/new", "maintenance", "maintenance/new", "reports", "notifications", "search?q=Berlin"],
   "messaging": ["messages", "messages/send", "messages/templates", "messages/upcoming", "managers"],
-  "settings": ["settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/whatsapp", "settings/integrations", "settings/verification", "settings/verification/SIG-01", "settings/audit"],
+  "settings": ["settings", "settings/users", "settings/invitations", "settings/roles", "settings/reminders", "settings/automations", "settings/automations/new", "settings/automations/new?trigger=rent.overdue", "settings/automations/history", "settings/whatsapp", "settings/integrations", "settings/verification", "settings/verification/SIG-01", "settings/audit"],
 };
 
 for (const [group, pages] of Object.entries(ADMIN)) {
@@ -89,7 +89,9 @@ for (const [group, pages] of Object.entries(ADMIN)) {
 
 test("every screen size: record pages", async ({ page }) => {
   await signIn(page, "admin@example.com");
-  await audit(page, await details(page, ["students", "applications", "properties", "landlords", "contracts", "cleaning", "maintenance"].map((p) => `/admin/${p}`)));
+  await audit(page, await details(page, ["students", "applications", "properties", "landlords", "contracts", "cleaning", "maintenance", "inspections?status=SCHEDULED", "settings/automations"].map((p) => `/admin/${p}`)));
+  await page.goto("/admin/operations");
+  await audit(page, [(await page.getByRole("table").getByRole("link").first().getAttribute("href"))!]);
 });
 
 test("every screen size: student sections and inspections", async ({ page }) => {
