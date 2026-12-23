@@ -60,3 +60,39 @@ jobs:
         env:
           VERIFICATION_URL: ${{ secrets.VERIFICATION_URL }}
           VERIFICATION_TOKEN: ${{ secrets.VERIFICATION_TOKEN }}
+
+  # The main journeys again in the engines of Firefox and of Safari on iPhones.
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: sams
+          POSTGRES_PASSWORD: sams
+          POSTGRES_DB: sams_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sams"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: npx playwright test workflows journeys roles --trace off
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+          E2E_DATABASE_URL: postgresql://sams:sams@localhost:5432/sams_e2e

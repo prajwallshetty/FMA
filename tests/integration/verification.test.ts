@@ -19,8 +19,8 @@ const report = (tests: Report["tests"], at = "2026-01-01T10:00:00Z"): Report => 
 const all = (status: "passed" | "failed" | "skipped") => target.tests.map((key) => ({ key, status, ms: 10, ...(status === "failed" ? { error: "it broke" } : {}) }));
 
 describe("the test catalogue", () => {
-  it("covers all 25 modules with unique IDs, and every case can be proved", () => {
-    expect(MODULES).toHaveLength(25);
+  it("covers all 29 modules with unique IDs, and every case can be proved", () => {
+    expect(MODULES).toHaveLength(29);
     expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
     for (const [key] of MODULES) expect(CASES.some((c) => c.module === key), key).toBe(true);
     for (const workflow of ["01", "02", "03", "04", "05", "06", "07", "08", "09"]) expect(CASES.some((c) => c.workflow === workflow), workflow).toBe(true);

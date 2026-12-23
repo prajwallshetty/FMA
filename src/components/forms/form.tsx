@@ -109,7 +109,7 @@ export function Field({ name, label, options, emptyOption, rows, hint, className
   const id = `f-${name}-${uid}`;
   const shared = { id, name, "aria-invalid": error ? true : undefined, "aria-describedby": error || hint ? `${id}-note` : undefined };
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>
         {label}
         {rest.required && <span className="text-destructive" aria-hidden> *</span>}

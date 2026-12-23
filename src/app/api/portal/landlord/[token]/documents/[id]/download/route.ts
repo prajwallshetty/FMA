@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { redirectTo } from "@/lib/route";
 import { requireLandlordPortal } from "@/modules/access/service";
 import { markContractViewed } from "@/modules/contracts/service";
 import { portalDocumentDownloadUrl } from "@/modules/documents/service";
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const url = await portalDocumentDownloadUrl({ landlordId: portal.landlord.id }, id, { inline });
     await markContractViewed({ landlordId: portal.landlord.id }, id);
-    return NextResponse.redirect(new URL(url, request.url), 302);
+    return redirectTo(url);
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

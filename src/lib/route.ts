@@ -17,6 +17,9 @@ export async function authedRoute(handler: (actor: Actor) => Promise<Response>) 
   }
 }
 
-export function redirectTo(request: Request, url: string) {
-  return NextResponse.redirect(new URL(url, request.url), 302);
-}
+/**
+ * A redirect without a host name, so the browser stays on the address it is
+ * using. request.url cannot be used for this: behind a proxy it holds the
+ * server's internal address, which nobody outside can open.
+ */
+export const redirectTo = (url: string) => new Response(null, { status: 302, headers: { Location: url } });

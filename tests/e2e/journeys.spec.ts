@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { E2E_HTTPS, E2E_SANDBOX } from "./constants";
 import { PNG, signIn, signOut, toast, trackProblems } from "./helpers";
 
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -171,5 +172,5 @@ test("personal data: an admin downloads it, and a manager cannot", async ({ page
 });
 
 test("the deployment check passes against this build", async ({ baseURL }) => {
-  expect(execFileSync("npx", ["tsx", "scripts/smoke.ts", baseURL!], { encoding: "utf8" })).toContain("All 8 checks passed.");
+  expect(execFileSync("npx", ["tsx", "scripts/smoke.ts", baseURL!], { encoding: "utf8", env: { ...process.env, ...(E2E_HTTPS ? { NODE_EXTRA_CA_CERTS: `${E2E_SANDBOX}-cert/cert.pem` } : {}) } })).toContain("All 8 checks passed.");
 });

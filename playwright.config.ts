@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_PORT } from "./tests/e2e/constants";
+import { E2E_BROWSER, E2E_HTTPS, E2E_PORT, E2E_URL } from "./tests/e2e/constants";
 
 // Runs the production build against an isolated database. See tests/e2e/serve.ts.
 export default defineConfig({
@@ -14,12 +14,13 @@ export default defineConfig({
   // A JSON copy feeds Settings > System verification. See scripts/verify.
   reporter: [["list"], ...(process.env.E2E_REPORT ? [["json", { outputFile: process.env.E2E_REPORT }] as const] : [])],
   use: {
-    baseURL: `http://localhost:${E2E_PORT}`,
+    baseURL: E2E_URL,
+    ignoreHTTPSErrors: E2E_HTTPS,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    ...devices["Desktop Chrome"],
+    ...devices[{ chromium: "Desktop Chrome", firefox: "Desktop Firefox", webkit: "Desktop Safari" }[E2E_BROWSER]],
     // Use an already installed browser instead of the one Playwright downloads.
-    ...(process.env.CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}),
+    ...(process.env.CHROMIUM_PATH && E2E_BROWSER === "chromium" ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}),
   },
   webServer: {
     command: "npx tsx tests/e2e/serve.ts",

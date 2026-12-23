@@ -1,9 +1,11 @@
 import { execSync, spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { createServer } from "node:https";
 import path from "node:path";
 import { Client } from "pg";
 import { startDatabase } from "../../scripts/dev-db";
-import { E2E_DB_PORT, E2E_PORT, E2E_SANDBOX } from "./constants";
+import { E2E_DB_PORT, E2E_HTTPS, E2E_PORT, E2E_SANDBOX, E2E_URL } from "./constants";
 
 // E2E_DATABASE_URL reuses a running local server instead of starting one. The
 // database is emptied first, so only a local one named *_e2e is accepted.
@@ -18,7 +20,23 @@ async function emptyDatabase(url: string) {
   await client.end();
 }
 
+/** An https address in front of the server, as a hosting provider would add. The certificate is made on the spot. */
+function addHttps() {
+  const dir = path.resolve(`${E2E_SANDBOX}-cert`);
+  mkdirSync(dir, { recursive: true });
+  execSync(`openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout "${dir}/key.pem" -out "${dir}/cert.pem"`, { stdio: "pipe" });
+  createServer({ key: readFileSync(`${dir}/key.pem`), cert: readFileSync(`${dir}/cert.pem`) }, (incoming, outgoing) => {
+    const forwarded = request({ port: E2E_PORT, method: incoming.method, path: incoming.url, headers: { ...incoming.headers, "x-forwarded-proto": "https" } }, (answer) => {
+      outgoing.writeHead(answer.statusCode!, answer.rawHeaders);
+      answer.pipe(outgoing);
+    });
+    forwarded.on("error", () => outgoing.destroy());
+    incoming.pipe(forwarded);
+  }).listen(Number(new URL(E2E_URL).port));
+}
+
 async function main() {
+  if (E2E_HTTPS) addHttps();
   const dir = path.resolve(`.data/postgres-e2e-${E2E_DB_PORT}`);
   rmSync(dir, { recursive: true, force: true });
   rmSync(E2E_SANDBOX, { recursive: true, force: true });
@@ -30,7 +48,7 @@ async function main() {
     ...process.env,
     DATABASE_URL: databaseUrl,
     DATABASE_URL_UNPOOLED: databaseUrl,
-    APP_URL: `http://localhost:${E2E_PORT}`,
+    APP_URL: E2E_URL,
     APP_SECRET: "e2e-secret-e2e-secret-e2e-secret-e2e",
     CRON_SECRET: "e2e-cron-secret",
     SANDBOX_DIR: E2E_SANDBOX,

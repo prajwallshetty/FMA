@@ -8,6 +8,23 @@ test("anonymous visitors are sent to sign in", async ({ page }) => {
   }
 });
 
+test("redirects never name the server's internal address", async ({ page, request }) => {
+  // The address people use, as a hosting provider's proxy passes it on.
+  const outside = { host: "rooms.example.com", "x-forwarded-host": "rooms.example.com" };
+  for (const path of ["/admin/dashboard", "/bo/rent"]) {
+    const location = (await request.get(path, { maxRedirects: 0, headers: outside })).headers().location;
+    expect(location, path).toMatch(/^(\/login$|https?:\/\/rooms\.example\.com\/login$)/);
+  }
+  await signIn(page, "admin@example.com");
+  const list = await (await page.request.get("/admin/payments")).text();
+  const receipt = list.match(/\/api\/payments\/\w+\/receipt/)![0];
+  for (const path of [receipt, "/bo/rent"]) {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(302);
+    expect(response.headers().location, path).toMatch(/^\/(api\/files|admin\/rent)/);
+  }
+});
+
 test("managers cannot reach admin routes or nonexistent staff/cleaner portals", async ({ page }) => {
   await signIn(page, "manager@example.com");
   for (const path of ["/admin/dashboard", "/admin/settings/users", "/admin/managers"]) {
