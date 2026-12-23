@@ -14,7 +14,7 @@ Audience: the engineer deploying and operating the system. **Nothing has been de
 ## First deployment
 
 1. Create the database, S3 bucket and Vercel project.
-2. Set the variables from [.env.example](../.env.example) per environment. Generate `APP_SECRET` and `CRON_SECRET` with `openssl rand -hex 32`, and create an `ADMIN_ACCESS_CODE_HASH` with `npm run admin:code`. Use different values for each environment.
+2. Set the variables from [.env.example](../.env.example) per environment. Generate `APP_SECRET` and `CRON_SECRET` with `openssl rand -hex 32`. Use different values for each environment.
 3. On staging only, set `ALLOW_SANDBOX=true` if a provider is not connected yet. Never set this on production.
 4. Apply migrations from a trusted machine or a manual CI job, using that environment's direct URL: `set -a; . ./.env.neon; set +a; npm run db:migrate`.
 5. Create roles and the first admin: `set -a; . ./.env.neon; set +a; BOOTSTRAP_ADMIN_EMAIL=you@company.com npm run bootstrap`. It asks for the password without echoing it. Add `-- --invite` to print a one-time, 24-hour setup link instead, so the admin chooses the password in the browser.

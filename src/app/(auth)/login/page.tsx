@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ActionForm, Field } from "@/components/forms/form";
+import { getActor } from "@/lib/auth/session";
+import { ROLE_HOME } from "@/lib/permissions/actor";
 import { login } from "@/modules/auth/actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -10,6 +13,9 @@ const NOTICES: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  // Someone with a valid session never sees the sign-in form again.
+  const actor = await getActor();
+  if (actor) redirect(ROLE_HOME[actor.role]);
   const query = await searchParams;
   const notice = Object.keys(NOTICES).find((key) => query[key]);
   return (

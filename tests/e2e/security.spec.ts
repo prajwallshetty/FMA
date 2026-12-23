@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { E2E_ADMIN_CODE } from "./constants";
 import { PASSWORD, signIn } from "./helpers";
 
 test("anonymous visitors are sent to sign in", async ({ page }) => {
@@ -27,36 +26,39 @@ test("unknown back-office areas and removed legacy portals return 404", async ({
   }
 });
 
-test("admins must enter the access code; the password alone grants nothing", async ({ page, request }) => {
-  await page.goto("/login");
-  await page.getByLabel(/^Email/).fill("admin@example.com");
-  await page.getByLabel(/^Password/).fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL(/\/admin-access$/);
-  const pending = (await page.context().cookies()).find((c) => c.name === "sams_session")!;
-  const asPending = { headers: { cookie: `sams_session=${pending.value}` } };
-  expect((await request.get("/api/reports/occupancy", asPending)).status()).toBe(401);
-  await page.goto("/admin/dashboard");
-  await expect(page).toHaveURL(/\/admin-access$/);
-
-  await page.getByLabel(/^Access code/).fill("not-the-access-code");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByText("That access code is not correct.")).toBeVisible();
-
-  await page.getByLabel(/^Access code/).fill(E2E_ADMIN_CODE);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForURL(/\/admin\/dashboard$/);
-  const verified = (await page.context().cookies()).find((c) => c.name === "sams_session")!;
-  expect(verified.value).not.toBe(pending.value);
-  expect((await request.get("/api/reports/occupancy", asPending)).status()).toBe(401);
+test("one password sign-in is enough for admins and managers", async ({ page }) => {
+  for (const [email, home] of [["admin@example.com", /\/admin\/dashboard$/], ["manager@example.com", /\/manager\/dashboard$/]] as const) {
+    await page.context().clearCookies();
+    await signIn(page, email);
+    await expect(page).toHaveURL(home);
+    await expect(page.getByText("Access code")).toHaveCount(0);
+    expect((await page.request.get("/api/reports/occupancy")).status()).toBe(200);
+    // A signed-in visitor is not shown the sign-in form again.
+    await page.goto("/login");
+    await expect(page).toHaveURL(home);
+    await page.goto("/");
+    await expect(page).toHaveURL(home);
+  }
 });
 
-test("login does not advertise public registration and never puts credentials in the URL", async ({ browser, page }) => {
+test("the retired /admin-access screen no longer exists and sign-out ends the session", async ({ page, request }) => {
+  await signIn(page, "admin@example.com");
+  const cookie = (await page.context().cookies()).find((c) => c.name === "sams_session")!;
+  await page.goto("/admin-access");
+  await expect(page.getByText("Page not found")).toBeVisible();
+  await page.goto("/admin/dashboard");
+  await page.getByRole("button", { name: /Admin$/ }).click();
+  await page.getByRole("menuitem", { name: /Sign out/ }).click();
+  await page.waitForURL(/\/login$/);
+  expect((await request.get("/api/reports/occupancy", { headers: { cookie: `sams_session=${cookie.value}` } })).status()).toBe(401);
+});
+
+test("login does not advertise public registration and never puts credentials in the URL", async ({ browser, page, baseURL }) => {
   await page.goto("/login");
   await expect(page.getByRole("link", { name: /create account/i })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /student application form/i })).toBeVisible();
 
-  const context = await browser.newContext({ baseURL: "http://localhost:3100", javaScriptEnabled: false });
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const jsOff = await context.newPage();
   for (const path of ["/login", "/forgot-password"]) {
     await jsOff.goto(path);

@@ -7,7 +7,7 @@ Audience: engineers maintaining and operating this platform.
 - **Framework**: Next.js 16 App Router (`src/app/`), React 19, Tailwind CSS v4, shadcn/ui, Lucide Icons, `pdf-lib`.
 - **Database**: PostgreSQL with Prisma 7 (`prisma/schema.prisma`), including database-level GIST exclusion constraints preventing overlapping bed/student room allocations (`allocation_no_bed_overlap`, `allocation_no_student_overlap`) and atomic PostgreSQL sequences (`invoice_number_seq`, `receipt_number_seq`, `agreement_number_seq`, `contract_number_seq`).
 - **Two Authenticated Roles Only (`RoleName = ADMIN | MANAGER`)**:
-  - Admins and Managers authenticate via `/login` (Argon2id passwords, HTTP-only session cookies, per-IP/per-account rate limiting, and mandatory `ADMIN_ACCESS_CODE_HASH` 2FA for Admins at `/admin-access`).
+  - Admins and Managers authenticate via `/login` (Argon2id passwords, HTTP-only session cookies, and per-IP/per-account rate limiting).
   - Back-office routes live under `/[area]/*` (`area = admin | manager`), gated in `src/proxy.ts` and enforced in every server service via `assertCan(actor, permission)` and row-level scope helpers (`src/lib/permissions/scope.ts`).
   - Per-manager overrides (`ManagerPermissions`) combine with role defaults (`RolePermission`) cleanly in `loadActor`.
 - **Unique Link Access System (Passwordless Student & Landlord Portals)**:

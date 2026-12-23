@@ -16,8 +16,10 @@ Audience: engineers maintaining authentication & portal access, and the Admin op
 3. Admins and permitted Managers can generate, copy (shown once at generation), resend by email, revoke, or regenerate links. Regenerating a link immediately revokes all earlier active links for that subject.
 4. **Sensitive actions require 6-digit Email OTP verification** (`PortalVerification`): e-signing agreements, downloading/signing contracts, or updating student personal details require entering a 6-digit single-use code sent to the subject's registered email address (5-attempt lockout, 15-minute expiry).
 
-## Staff Invitations & Admin Access Code
+## Staff Invitations & Sessions
 
 - **First Admin**: created via `npm run bootstrap` when zero users exist.
 - **Managers / Additional Admins**: invited by an Admin under Settings → Users / Managers & Permissions. Only `ADMIN` and `MANAGER` invitations can be created.
-- **Admin Access Code**: after password sign-in, Admins must enter the code matching `ADMIN_ACCESS_CODE_HASH` (`npm run admin:code`) at `/admin-access`.
+- **One sign-in step**: a correct email and password is the whole login for both roles. The former second access code was removed.
+- **Sessions**: one random token in an HttpOnly, SameSite=Lax cookie (Secure in production); only its SHA-256 hash is stored. Sessions last 7 days and slide forward with use. Signing out, changing or resetting a password, or suspending a user ends them on the server.
+- **Limits**: 30 sign-in attempts per IP and 10 per account every 15 minutes.
