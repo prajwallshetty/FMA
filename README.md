@@ -28,4 +28,9 @@ npm run lint         # ESLint
 npm test             # Vitest unit & integration suite against embedded PostgreSQL
 npm run build        # Production Next.js build
 npm run test:e2e     # Playwright browser E2E suite against production build
+npm run verify       # Everything above plus phone, accessibility and performance checks (see scripts/verify/run.ts)
 ```
+
+## Documents
+
+Start with [docs/GATES.md](docs/GATES.md): what is ready, what is not, and why. The full list is in [docs/README.md](docs/README.md).
