@@ -54,7 +54,7 @@ export default async function StudentsPage({ params, searchParams }: AreaProps) 
           emptyDescription="Add a student to start their application and accommodation record."
           emptyAction={<LinkButton href={`${base}/students/new`}>Register student</LinkButton>}
           card={(s) => (
-            <Link href={`${base}/students/${s.id}`} className="block">
+            <Link prefetch={false} href={`${base}/students/${s.id}`} className="block">
               <div className="flex items-start gap-3">
                 <Avatar name={s.name} studentId={s.hasPhoto ? s.id : undefined} className="size-11" />
                 <div className="min-w-0 flex-1">
@@ -80,7 +80,7 @@ export default async function StudentsPage({ params, searchParams }: AreaProps) 
               label: "Student",
               sortKey: "name",
               render: (s) => (
-                <Link href={`${base}/students/${s.id}`} className="group/name flex items-center gap-3">
+                <Link prefetch={false} href={`${base}/students/${s.id}`} className="group/name flex items-center gap-3">
                   <Avatar name={s.name} studentId={s.hasPhoto ? s.id : undefined} className="size-10" />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-primary group-hover/name:underline">{s.name}</span>
