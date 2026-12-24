@@ -13,7 +13,7 @@ The connection (slow 4G) and processor (4 times slower) are really slowed down. 
 | `/admin/dashboard` | 86 (94/84/86) | 100 | 100 | 2.1 s, 2.2 s, 2.2 s | 230 ms, 540 ms, 450 ms |
 | `/admin/students` | 89 (91/73/89) | 100 | 100 | 2.2 s, 2.5 s, 2.2 s | 320 ms, 1,070 ms, 360 ms |
 
-Single runs vary a lot on this machine: 73 to 91 for the student list here, 75 to 96 for the dashboard in earlier runs. Both pass with little to spare and are the first pages to look at again on staging.
+Single runs vary with what else the machine is doing: 73 to 96 across runs. On 24 December 2026, measured again on an otherwise idle machine, the medians were 95 for the dashboard and 92 for the student list, and 95 to 96 for the student list with 2,000 residents over five runs. The student list no longer loads every listed record in advance (requests after loading fell from 21 to 12; the score did not change). Repeat on staging.
 
 ## Server time per page
 

@@ -12,6 +12,12 @@ Built, with server checks, permissions, error handling, phone layout and automat
 | Student and landlord private links | STU-01 to 05, LLD |
 | Applications, properties, rooms, allocation | APP, PRP, ALO |
 | Rent, payments, deposits, refunds | RNT, PAY-01 to 04 |
+| **New:** card payment of rent and deposits, refunds and disputes (test mode) | PAY-06 to 12 |
+| **New:** decline, reissue, landlord signature off | SIG-08 to 10 |
+| **New:** email delivery reports, property announcements with email copy | DEP-15, WA |
+| **New:** upload safety, restriction of processing, admin page guards | DOC, SEC-13 to 15 |
+| **New:** encrypted backups that fail when they cannot run, and backup alerts | BKP-06 to 08 |
+| **New:** system health page, error records, configuration check | DEP-13, DEP-14 |
 | Cleaning by students | CLN |
 | Maintenance | MNT |
 | Agreements, signing, documents | DOC, SIG-01 to 06, PDF-01 and 02 |
@@ -31,7 +37,7 @@ Built, with server checks, permissions, error handling, phone layout and automat
 | What | What is missing |
 | --- | --- |
 | WhatsApp | Everything works with the mock provider. No message has reached a real phone |
-| Card payments, email, file storage, Xero | Adapters are written and tested in simulation only |
+| Card payments, email, file storage, Xero, virus scanner | Written and tested in simulation only |
 | Backups | Backup, restore and comparison work. **No backup of a live system runs**, because the secrets are not set |
 | Staging and production | Steps, checks and approval are written down. No site exists |
 | Agreements | Technically complete. The wording is placeholder text |
@@ -44,7 +50,6 @@ Built, with server checks, permissions, error handling, phone layout and automat
 | Two-factor sign-in for admins | Left out because one-step sign-in was asked for |
 | Expiry dates on uploaded papers, such as a passport or enrolment certificate | Not in the brief's data |
 | Rent for part months | Whole months are charged. Needs a decision |
-| Virus scan for uploads | Only images and PDFs are accepted, and every image is rebuilt on upload. PDFs are stored as sent |
 
 ## D. Improvements found and made in this round
 
@@ -67,8 +72,8 @@ Built, with server checks, permissions, error handling, phone layout and automat
 
 **P0: before any real person's data goes in.** All of it needs you or an outside party.
 
-1. Choose hosting, database, storage and email, in the EU if your data must stay there, and sign the processing agreements.
-2. Set the backup secrets and see one nightly restore succeed.
+1. Open hosting, a Frankfurt database, EU storage and email accounts, and sign the processing agreements.
+2. Approve merging this version, set the backup secrets and see one nightly restore succeed.
 3. Lawyer: agreement wording, signature method, privacy notice, imprint, retention periods.
 4. Deploy staging, press **Run deployment checks**, and do the manual checks in [MANUAL_VERIFICATION.md](MANUAL_VERIFICATION.md).
 5. Outside penetration test, then fix and retest.
@@ -76,11 +81,11 @@ Built, with server checks, permissions, error handling, phone layout and automat
 **P1: before the public launch.**
 
 1. Connect WhatsApp, with approved templates, and confirm one real delivery.
-2. Connect Stripe if card payments are wanted. Manual payments work without it.
+2. Connect Stripe in test mode if card payments are wanted, then approve live payments. Manual payments work without it.
 3. Test on an iPhone and an Android phone.
 4. Compare one month's figures with your books, with your accountant.
 5. Repeat the performance test on staging.
 
 **P2: soon after.** Two-factor sign-in for admins; German interface; rent for part months if you want it; an error-tracking service.
 
-**P3: later.** Expiry dates on uploaded papers; virus scan; certified DATEV export; refunds passed on to Xero.
+**P3: later.** Expiry dates on uploaded papers; run a virus scanner; certified DATEV export; refunds passed on to Xero.

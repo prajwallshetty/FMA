@@ -23,6 +23,7 @@ Four periods in Settings, all off at first. The daily job `apply-retention` eras
 | `20261223170000_student_notes_photo` | Adds staff notes and the student photo | Untouched |
 | `20261223180000_verification_and_privacy` | Adds verification runs and results, and the erasure date | Untouched |
 | `20261223190000_automations_and_inspections` | Adds `AutomationEvent`, `AutomationRule`, `AutomationRun` and `RoomInspection`, and lets inspection photos belong to a room inspection | Untouched |
+| `20261224090000_delivery_decline_restriction_errors` | Adds email delivery fields, agreement decline reason, restriction of processing, `ErrorEvent`, and card payments for deposits (`PaymentTransaction.depositId`; `invoiceId` may be empty) | Untouched |
 
 No table is dropped and no record is deleted.
 
@@ -34,4 +35,4 @@ No table is dropped and no record is deleted.
 
 ## Go back
 
-The migrations have no automatic undo. Restore the backup taken just before the release, see [BACKUP.md](BACKUP.md). After the first migration alone, the old app also runs again once the two columns are added back as nullable.
+The migrations have no automatic undo. Restore the backup taken just before the release, see [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md). After the first migration alone, the old app also runs again once the two columns are added back as nullable.

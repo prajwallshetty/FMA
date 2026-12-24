@@ -36,9 +36,11 @@ An expired, revoked or invented link gets `401`. Someone else's record gets `404
 
 | Address | Protection |
 | --- | --- |
-| `GET /api/health` | None. `{"status":"ok"}`, or `503` when the database does not answer. With `Authorization: Bearer $CRON_SECRET` it also lists jobs, emails, automations and webhooks, and answers `503` with `"degraded"` when one of them has a problem |
-| `GET /api/cron/daily` | `Authorization: Bearer $CRON_SECRET`. Invoices, overdue rent, cleaning, expiries, ending stays, inspection reminders, retention, automations. Safe to repeat |
-| `GET /api/cron/reminders` | Same secret. Call it hourly. Reminders, automations that are due, and a check that the daily jobs still run. Safe to repeat |
+| `GET /api/health` | None. `{"status":"ok"}`, or `503` when the database does not answer. With `Authorization: Bearer $CRON_SECRET` it also lists jobs, emails, automations and webhooks, and in production backups and configuration, and answers `503` with `"degraded"` when one of them has a problem |
+| `POST /api/webhooks/resend` | Svix signature from Resend, at most five minutes old |
+| `GET /pay/return` | None. Where the payment provider sends the browser; it changes nothing |
+| `GET /api/cron/daily` | `Authorization: Bearer $CRON_SECRET`. Invoices, overdue rent, cleaning, expiries, ending stays, inspection reminders, payment reconciliation, retention, automations. Safe to repeat |
+| `GET /api/cron/reminders` | Same secret. Call it hourly. Reminders, automations that are due, and a check that the daily jobs, backups and file storage still work. Safe to repeat |
 | `POST /api/webhooks/stripe` | Stripe signature |
 | `GET`, `POST /api/webhooks/whatsapp` | Meta verify token, then `X-Hub-Signature-256` |
 | `POST /api/webhooks/whatsapp/twilio` | Twilio signature |
