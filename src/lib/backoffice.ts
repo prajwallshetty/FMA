@@ -13,3 +13,14 @@ export async function backOffice(params: Promise<{ area: string }>) {
   const actor = await requireActor(area === "admin" ? "ADMIN" : "MANAGER");
   return { actor, area, base: `/${area}` };
 }
+
+/**
+ * For pages only administrators may see. Each such page calls this itself: a
+ * check in a layout does not stop the page beneath it from being rendered and
+ * sent, because the two are rendered independently.
+ */
+export async function adminPage(params: Promise<{ area: string }>) {
+  const found = await backOffice(params);
+  if (found.area !== "admin") notFound();
+  return found;
+}

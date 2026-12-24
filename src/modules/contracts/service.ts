@@ -521,6 +521,54 @@ async function startTenancy(tx: Prisma.TransactionClient, agreement: NonNullable
   });
 }
 
+/**
+ * A signer refuses the agreement. It is withdrawn for everyone, because it can
+ * no longer be completed; staff can issue it again. The same emailed code as for
+ * signing proves who is refusing.
+ */
+export async function portalDeclineContract(input: {
+  contractId: string;
+  accessTokenId: string;
+  signerType: SignerType;
+  subjectId: string;
+  signerEmail: string;
+  reason?: string;
+  verificationCode: string;
+  ipAddress: string;
+}) {
+  await pendingSignature(db, input.contractId, input.signerType, input.subjectId);
+  await verifyAndConsumePortalCode(input.accessTokenId, `SIGN_${input.contractId}`, input.verificationCode, input.signerEmail, input.ipAddress);
+  const reason = input.reason?.trim().slice(0, 500) || null;
+  const { contract, signature } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Contract" WHERE "id" = ${input.contractId} FOR UPDATE`;
+    const found = await pendingSignature(tx, input.contractId, input.signerType, input.subjectId);
+    await tx.signature.update({ where: { id: found.signature.id }, data: { status: "DECLINED", declinedAt: new Date(), declineReason: reason, ipAddress: input.ipAddress } });
+    await tx.signature.updateMany({ where: { contractId: input.contractId, status: "PENDING" }, data: { status: "DECLINED" } });
+    await tx.contract.update({ where: { id: input.contractId }, data: { status: "CANCELLED" } });
+    await tx.auditLog.create({ data: { accessTokenId: input.accessTokenId, actorLabel: input.signerEmail, action: "contract.declined", entityType: "Contract", entityId: input.contractId, ipAddress: input.ipAddress, metadata: { signerType: input.signerType, reason } } });
+    return found;
+  });
+
+  const ref = contract.reference ?? contract.agreement?.reference ?? contract.id.slice(-8).toUpperCase();
+  await notifyManagers(contract.propertyId ?? contract.agreement?.propertyId ?? null, {
+    type: "contract.declined",
+    title: "Agreement declined",
+    body: `${signature.signerName} declined to sign ${contract.title} (${ref}).${reason ? ` Reason given: ${reason}` : ""} It has been withdrawn.`,
+    link: `/bo/contracts/${contract.id}`,
+    dedupeKey: `contract-declined:${contract.id}`,
+  });
+  // Anyone who had already signed needs to know it will not go ahead.
+  for (const s of contract.signatures.filter((x) => x.status === "SIGNED")) {
+    await notify({
+      ...(s.studentId ? { studentId: s.studentId } : { landlordId: s.landlordId! }),
+      type: "contract.declined",
+      title: "Agreement withdrawn",
+      body: `${contract.title} (${ref}) will not go ahead because another party declined to sign it. We will be in touch.`,
+      dedupeKey: `contract-declined:${contract.id}`,
+    });
+  }
+}
+
 /** Records the first time a signer opens the agreement file. */
 export async function markContractViewed(scope: { studentId: string } | { landlordId: string }, documentId: string) {
   const signature = await db.signature.findFirst({ where: { ...scope, status: "PENDING", viewedAt: null, contract: { status: { in: OPEN_FOR_SIGNING }, documents: { some: { id: documentId } } } } });

@@ -4,7 +4,7 @@ import { ActionButton } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { retryAutomation } from "@/modules/automation/actions";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Automation history" };
 const LABEL: Record<AutomationRunStatus, string> = { PENDING: "Waiting", SUCCEEDED: "Done", SKIPPED: "Nothing to do", FAILED: "Failed" };
 
 export default async function AutomationHistory({ params, searchParams }: AreaProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   const list = parseList(await searchParams, { sortable: [], defaultSort: "" });
   const [{ rows, total }, rules] = await Promise.all([runHistory(actor, list), listRules(actor)]);
   const root = `${base}/settings/automations`;

@@ -3,7 +3,7 @@ import { ActionButton } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { DataTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { resend, revoke } from "@/modules/invitations/actions";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Invitations" };
 const STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED", "FAILED"].map((value) => ({ value, label: titleCase(value) }));
 
 export default async function InvitationsPage({ params, searchParams }: AreaProps) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   const list = parseList(await searchParams, { sortable: [], defaultSort: "createdAt" });
   const { rows, total } = await listInvitations(actor, list);
   return (

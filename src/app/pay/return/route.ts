@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { redirectTo } from "@/lib/route";
+import { PAY_RETURN_COOKIE, payReturnPath } from "@/modules/rent/pay-return";
 
 // Where the payment provider sends the browser afterwards. It says nothing about
 // whether money arrived: only the provider's signed report does.
 export function GET(request: NextRequest) {
   const cancelled = request.nextUrl.searchParams.get("checkout") === "cancelled";
-  const token = request.cookies.get("fma_pay_return")?.value;
-  return redirectTo(token && /^[\w-]{20,200}$/.test(token) ? `/student/${token}?tab=rent` : `/pay/done${cancelled ? "?cancelled=1" : ""}`);
+  return redirectTo(payReturnPath(request.cookies.get(PAY_RETURN_COOKIE)?.value, cancelled));
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { DataTable } from "@/components/tables/data-table";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDateTime } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { listAuditLogs } from "@/modules/users/service";
@@ -9,7 +9,7 @@ import { listAuditLogs } from "@/modules/users/service";
 export const metadata: Metadata = { title: "Audit log" };
 
 export default async function AuditPage({ params, searchParams }: AreaProps) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   const list = parseList(await searchParams, { sortable: [], defaultSort: "createdAt", pageSize: 30 });
   const { rows, total } = await listAuditLogs(actor, list);
   return (

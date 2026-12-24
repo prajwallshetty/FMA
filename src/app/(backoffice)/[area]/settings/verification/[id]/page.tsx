@@ -4,7 +4,7 @@ import { ActionForm, Field } from "@/components/forms/form";
 import { EmptyState, Facts, PageHeader, Panel } from "@/components/layout/page";
 import { enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type RecordProps } from "@/lib/backoffice";
+import { adminPage, type RecordProps } from "@/lib/backoffice";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { load } from "@/lib/load";
 import { recordResult } from "@/modules/verification/actions";
@@ -17,7 +17,7 @@ import { VerificationStatus } from "@/generated/prisma/enums";
 export const metadata: Metadata = { title: "Test case" };
 
 export default async function VerificationCasePage({ params }: RecordProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   if (actor.role !== "ADMIN") notFound();
   const { id } = await params;
   const t = await load(verificationCase(actor, id));

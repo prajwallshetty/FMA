@@ -20,6 +20,7 @@ const EVENTS: Record<string, string> = {
   "contract.signed": "Signed",
   "contract.completed": "Signed by everyone",
   "contract.cancelled": "Withdrawn",
+  "contract.declined": "Declined",
   "contract.reissued": "Issued again",
 };
 
@@ -98,6 +99,10 @@ export default async function ContractPage({ params }: RecordProps) {
                             ["File fingerprint (SHA-256)", <span key="h" className="font-mono text-xs break-all">{s.documentSha256}</span>],
                           ]}
                         />
+                      </div>
+                    ) : s.declinedAt ? (
+                      <div className="mt-3">
+                        <Facts items={[["Declined", formatDateTime(s.declinedAt)], ["Reason given", s.declineReason ?? "None"]]} />
                       </div>
                     ) : (
                       <>

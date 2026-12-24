@@ -5,7 +5,7 @@ import { ActionButton, ActionForm, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { RuleToggle } from "@/components/messaging/rule-toggle";
 import { StudentPicker } from "@/components/messaging/student-picker";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { db } from "@/lib/database/client";
 import { can } from "@/lib/permissions/actor";
 import { getSettings } from "@/lib/settings";
@@ -23,7 +23,7 @@ function timing(rule: ReminderRule) {
 }
 
 export default async function ReminderSettings({ params }: AreaProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   if (!can(actor, "settings.manage")) notFound();
   await ensureDefaults();
   const settings = await getSettings();

@@ -3,7 +3,7 @@ import { ActionButton } from "@/components/forms/form";
 import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { RecordTable } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice } from "@/lib/backoffice";
+import { adminPage } from "@/lib/backoffice";
 import { db } from "@/lib/database/client";
 import { formatDateTime } from "@/lib/format";
 import { integrationStatuses } from "@/lib/integrations/registry";
@@ -14,7 +14,7 @@ import { syncAccounting } from "@/modules/rent/actions";
 export const metadata: Metadata = { title: "Integrations" };
 
 export default async function IntegrationsPage({ params }: { params: Promise<{ area: string }> }) {
-  await backOffice(params);
+  await adminPage(params);
   const [config, jobs, webhooks] = await Promise.all([db.integrationConfiguration.findMany(), recentJobRuns(), db.webhookEvent.findMany({ orderBy: { receivedAt: "desc" }, take: 8 })]);
   return (
     <>

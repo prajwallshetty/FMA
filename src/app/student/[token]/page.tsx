@@ -31,7 +31,7 @@ import {
   uploadPortalCleaningPhoto,
 } from "@/modules/portal/actions";
 import { monthFrom, studentTodo } from "@/modules/portal/todo";
-import { onlinePaymentsAvailable } from "@/modules/rent/online";
+import { onlinePaymentsAvailable, payableItems } from "@/modules/rent/online";
 import { studentPortalFinancials } from "@/modules/rent/service";
 import { outstanding } from "@/modules/rent/status";
 import { db } from "@/lib/database/client";
@@ -68,11 +68,7 @@ export default async function StudentPortalPage({ params, searchParams }: { para
   const openCleaning = cleaningTasks.filter((t) => ["ASSIGNED", "MISSED"].includes(t.status) && !t.verifiedById).length;
   const toSign = contracts.filter((c) => canSign(c, "STUDENT"));
 
-  const canPay = await onlinePaymentsAvailable();
-  const payable = [
-    ...financials.invoices.filter((i) => i.status !== "PAID" && i.status !== "REFUNDED" && outstanding(i) > 0).map((i) => ({ id: i.id, kind: "invoiceId", label: i.number, detail: `${i.description} · due ${formatDate(i.dueDate)}`, owed: outstanding(i), currency: i.currency })),
-    ...financials.deposits.filter((d) => d.status === "PENDING" && outstanding(d) > 0).map((d) => ({ id: d.id, kind: "depositId", label: "Security deposit", detail: d.property.name, owed: outstanding(d), currency: d.currency })),
-  ];
+  const payable = (await onlinePaymentsAvailable()) ? await payableItems(student.id) : [];
 
   return (
     <PortalShell organization={settings.organizationName} title={`Hello, ${student.name.split(" ")[0]}`} badge={<StatusBadge status={student.status} />}>
@@ -243,7 +239,7 @@ export default async function StudentPortalPage({ params, searchParams }: { para
 
           {/* 2. Rent, Deposits & Payment History */}
           <TabsContent value="rent" className="grid gap-4">
-            {canPay && payable.length > 0 && (
+            {payable.length > 0 && (
               <Panel title="Pay by card" description="Your card details go to the payment provider only. A payment shows as paid once the provider confirms it.">
                 <ul className="grid gap-4 md:grid-cols-2">
                   {payable.map((item) => (

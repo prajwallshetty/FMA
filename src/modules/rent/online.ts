@@ -2,7 +2,7 @@ import "server-only";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { DomainError } from "@/lib/errors";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, todayIn } from "@/lib/format";
 import { getPaymentGateway, livePaymentsBlocked, type PaymentEvent } from "@/lib/integrations/payments";
 import { sandboxAllowed } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -11,8 +11,26 @@ import { beginWebhook, finishWebhook } from "@/lib/webhooks";
 import { notify, notifyManagers, propertyManagers } from "@/modules/notifications/service";
 import { recordRefund, settleTransaction } from "./service";
 import { computeInvoiceStatus, netPaid, outstanding } from "./status";
-import { todayIn } from "@/lib/format";
 import type { TransactionProvider } from "@/generated/prisma/enums";
+import type { Prisma } from "@/generated/prisma/client";
+
+/** A deposit is asked for only while its agreement is out for signature or signed. */
+const PAYABLE_DEPOSIT = {
+  status: "PENDING",
+  agreement: { allocation: { status: { in: ["RESERVED", "ACTIVE"] } }, contracts: { some: { status: { in: ["SENT", "VIEWED", "PARTIALLY_SIGNED", "SIGNED"] } } } },
+} satisfies Prisma.DepositWhereInput;
+
+/** What this student can pay by card right now. */
+export async function payableItems(studentId: string) {
+  const [invoices, deposits] = await Promise.all([
+    db.invoice.findMany({ where: { studentId, status: { notIn: ["PAID", "REFUNDED"] } }, orderBy: { dueDate: "asc" } }),
+    db.deposit.findMany({ where: { studentId, ...PAYABLE_DEPOSIT }, include: { property: { select: { name: true } } } }),
+  ]);
+  return [
+    ...invoices.map((i) => ({ id: i.id, kind: "invoiceId" as const, label: i.number, detail: `${i.description} · due ${formatDate(i.dueDate)}`, owed: outstanding(i), currency: i.currency })),
+    ...deposits.map((d) => ({ id: d.id, kind: "depositId" as const, label: "Security deposit", detail: d.property.name, owed: outstanding(d), currency: d.currency })),
+  ].filter((item) => item.owed > 0);
+}
 
 /** The smallest amount a card provider accepts, in cents. */
 export const MIN_ONLINE_AMOUNT = 100;
@@ -35,7 +53,7 @@ export async function startOnlinePayment(studentId: string, target: { invoiceId?
     if (!invoice) throw new DomainError("There is nothing to pay on this invoice.");
     [owed, currency, description] = [outstanding(invoice), invoice.currency, `Invoice ${invoice.number}`];
   } else {
-    const deposit = await db.deposit.findFirst({ where: { id: target.depositId ?? "", studentId, status: "PENDING" }, include: { property: { select: { name: true } } } });
+    const deposit = await db.deposit.findFirst({ where: { id: target.depositId ?? "", studentId, ...PAYABLE_DEPOSIT }, include: { property: { select: { name: true } } } });
     if (!deposit) throw new DomainError("There is nothing to pay on this deposit.");
     [owed, currency, description] = [outstanding(deposit), deposit.currency, `Security deposit, ${deposit.property.name}`];
   }

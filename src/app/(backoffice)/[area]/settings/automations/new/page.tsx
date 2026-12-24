@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { Zap } from "lucide-react";
 import { RuleForm } from "@/components/automation/rule-form";
 import { LinkButton, ListRow, PageHeader, Panel } from "@/components/layout/page";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { TRIGGERS, triggerDef } from "@/modules/automation/definitions";
 import { propertyOptions } from "@/modules/properties/service";
 
 export const metadata: Metadata = { title: "New automation" };
 
 export default async function NewAutomation({ params, searchParams }: AreaProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   const raw = (await searchParams).trigger;
   const trigger = typeof raw === "string" ? raw : "";
   const def = triggerDef(trigger);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ActionForm, CheckField, ConsentField, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
-import { backOffice } from "@/lib/backoffice";
+import { adminPage } from "@/lib/backoffice";
 import { getSettings } from "@/lib/settings";
 import { updateLegalTexts, updateRetention } from "@/modules/privacy/actions";
 import { updateApplicationFormConfig, updateSettings } from "@/modules/users/actions";
@@ -9,7 +9,7 @@ import { updateApplicationFormConfig, updateSettings } from "@/modules/users/act
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({ params }: { params: Promise<{ area: string }> }) {
-  await backOffice(params);
+  await adminPage(params);
   const s = await getSettings();
   return (
     <>

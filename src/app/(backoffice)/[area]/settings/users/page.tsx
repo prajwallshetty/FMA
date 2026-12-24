@@ -3,7 +3,7 @@ import { ActionButton, ActionForm, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDate, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { propertyOptions } from "@/modules/properties/service";
@@ -15,7 +15,7 @@ import { RoleName } from "@/generated/prisma/enums";
 export const metadata: Metadata = { title: "Users" };
 
 export default async function UsersPage({ params, searchParams }: AreaProps) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   const list = parseList(await searchParams, { sortable: ["name", "email", "createdAt"], defaultSort: "createdAt" });
   const [{ rows, total }, properties] = await Promise.all([listUsers(actor, list), propertyOptions(actor)]);
   const roles = enumOptions(RoleName, titleCase);

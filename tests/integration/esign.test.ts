@@ -7,8 +7,9 @@ import { NotFoundError } from "@/lib/errors";
 import { getStorage } from "@/lib/integrations/storage";
 import { generateAccessLink, requireStudentPortal, revokeAccessLinks, sendPortalVerificationCode, verifyAndConsumePortalCode } from "@/modules/access/service";
 import { allocateRoom } from "@/modules/allocations/service";
-import { cancelContract, contractHistory, createCustomContract, expireContracts, markContractViewed, portalSignContract, sendContract, verifySignedDocument } from "@/modules/contracts/service";
+import { cancelContract, contractHistory, createCustomContract, expireContracts, markContractViewed, portalDeclineContract, portalSignContract, reissueContract, sendContract, verifySignedDocument } from "@/modules/contracts/service";
 import { addDocumentVersion, createDocumentTemplate, deleteDocument, portalDocumentDownloadUrl } from "@/modules/documents/service";
+import { saveSettings } from "@/lib/settings";
 import { approvedApplication, makeWorld, resetDatabase, term } from "../helpers";
 
 type World = Awaited<ReturnType<typeof makeWorld>>;
@@ -41,6 +42,13 @@ async function sign(w: World, party: Party, contractId: string, extra: { who?: "
     contractId, accessTokenId: p.tokenId, signerType: party, subjectId: me.id, signerName: me.name, signerEmail: me.email, signatureText: me.name,
     signatureImage: extra.signatureImage, verificationCode: await code(p.token, party, contractId), ipAddress: "1.1.1.1", userAgent: "vitest",
   });
+}
+
+async function decline(w: World, party: Party, contractId: string, reason?: string, verificationCode?: string) {
+  const p = await portal(w, party);
+  const me = person(w, party);
+  const real = await code(p.token, party, contractId);
+  return portalDeclineContract({ contractId, accessTokenId: p.tokenId, signerType: party, subjectId: me.id, signerEmail: me.email, reason, verificationCode: verificationCode ?? real, ipAddress: "1.1.1.1" });
 }
 
 async function tenancy(w: World) {
@@ -195,6 +203,56 @@ describe("e-signature", () => {
     const q = await portal(w, "STUDENT");
     await db.accessToken.update({ where: { id: q.tokenId }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect(await requireStudentPortal(q.token)).toBeNull();
+  });
+
+  it("withdraws the agreement when a party declines, keeps their reason and tells staff and the other signer", async () => {
+    const { allocation, contract } = await tenancy(w);
+    await sign(w, "STUDENT", contract.id);
+    await expect(decline(w, "LANDLORD", contract.id, "no", "000000")).rejects.toThrow();
+    expect((await db.contract.findUniqueOrThrow({ where: { id: contract.id } })).status).toBe("PARTIALLY_SIGNED");
+
+    await decline(w, "LANDLORD", contract.id, "The rent is wrong");
+    expect(await db.contract.findUniqueOrThrow({ where: { id: contract.id } })).toMatchObject({ status: "CANCELLED", signedAt: null });
+    expect(await db.signature.findFirstOrThrow({ where: { contractId: contract.id, signerType: "LANDLORD" } })).toMatchObject({ status: "DECLINED", declineReason: "The rent is wrong", declinedAt: expect.any(Date) });
+    expect((await db.roomAllocation.findUniqueOrThrow({ where: { id: allocation.id } })).status).toBe("RESERVED");
+    expect(await db.rentSchedule.count()).toBe(0);
+    await expect(sign(w, "LANDLORD", contract.id)).rejects.toThrow(/withdrawn/i);
+    await expect(decline(w, "LANDLORD", contract.id)).rejects.toThrow(/withdrawn/i);
+    expect(await db.notification.count({ where: { userId: w.managerA.userId, type: "contract.declined", channel: "IN_APP" } })).toBe(1);
+    expect(await db.notification.count({ where: { studentId: w.studentA.id, type: "contract.declined", channel: "IN_APP" } })).toBe(1);
+    expect(await db.auditLog.count({ where: { action: "contract.declined", entityId: contract.id } })).toBe(1);
+  });
+
+  it("issues a new document after a refusal, and only the new one can be signed, downloaded complete and intact", async () => {
+    const { contract } = await tenancy(w);
+    await decline(w, "STUDENT", contract.id);
+    const again = await reissueContract(w.managerA, contract.id);
+    expect(again.id).not.toBe(contract.id);
+    await sendContract(w.managerA, again.id);
+    await expect(sign(w, "STUDENT", contract.id)).rejects.toThrow(/withdrawn/i);
+    await sign(w, "STUDENT", again.id);
+    expect((await db.contract.findUniqueOrThrow({ where: { id: again.id } })).status).toBe("PARTIALLY_SIGNED");
+    await sign(w, "LANDLORD", again.id);
+    expect((await db.contract.findUniqueOrThrow({ where: { id: again.id } })).status).toBe("SIGNED");
+
+    const { document, version, bytes } = await latest(again.id);
+    await expect(portalDocumentDownloadUrl({ studentId: w.studentA.id }, document.id)).resolves.toBeTruthy();
+    await expect(portalDocumentDownloadUrl({ landlordId: w.landlordA.id }, document.id)).resolves.toBeTruthy();
+    expect(sha256(bytes)).toBe(version.sha256);
+    const text = await pdfText(bytes);
+    expect(text).toContain(w.studentA.name);
+    expect(text).toContain(w.landlordA.contactName);
+    expect(await verifySignedDocument(w.admin, again.id)).toMatchObject({ intact: true, checked: 2 });
+  });
+
+  it("asks only the student when an admin has switched landlord signing off", async () => {
+    await saveSettings({ landlordCountersigns: false });
+    const { allocation, contract } = await tenancy(w);
+    expect((await db.signature.findMany({ where: { contractId: contract.id } })).map((x) => x.signerType)).toEqual(["STUDENT"]);
+    await expect(sign(w, "LANDLORD", contract.id)).rejects.toBeInstanceOf(NotFoundError);
+    await sign(w, "STUDENT", contract.id);
+    expect((await db.contract.findUniqueOrThrow({ where: { id: contract.id } })).status).toBe("SIGNED");
+    expect((await db.roomAllocation.findUniqueOrThrow({ where: { id: allocation.id } })).status).toBe("ACTIVE");
   });
 
   it("lets each party open the agreement, records the first view, and hides it from everyone else", async () => {

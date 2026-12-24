@@ -21,9 +21,10 @@ import {
   completeStudentCleaningTask,
   toggleStudentChecklistItem,
 } from "@/modules/cleaning/service";
-import { portalSignContract } from "@/modules/contracts/service";
+import { portalDeclineContract, portalSignContract } from "@/modules/contracts/service";
 import { createStudentPortalMaintenance } from "@/modules/maintenance/service";
 import { startOnlinePayment } from "@/modules/rent/online";
+import { PAY_RETURN_COOKIE } from "@/modules/rent/pay-return";
 import { contactChange } from "@/modules/students/service";
 import {
   AccessSubjectType,
@@ -233,7 +234,21 @@ export const payOnline = publicAction(
     await enforceRateLimit(`checkout:${portal.student.id}`, 10, 900);
     const url = await startOnlinePayment(portal.student.id, target);
     // Lets the return page find the way back without the private link ever going to the payment provider.
-    (await cookies()).set("fma_pay_return", token, { httpOnly: true, sameSite: "lax", secure: appUrl().startsWith("https"), path: "/pay", maxAge: 3600 });
+    (await cookies()).set(PAY_RETURN_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: appUrl().startsWith("https"), path: "/pay", maxAge: 3600 });
     return { redirect: url };
+  },
+);
+
+export const declineAgreement = publicAction(
+  z.object({ token: text(200), party: z.enum(SignerType), contractId: id, reason: optionalText(500), verificationCode: text(10), confirmDecline: checkbox }),
+  async (input) => {
+    const signer =
+      input.party === SignerType.STUDENT
+        ? await requireStudentPortal(input.token).then((p) => p && { tokenId: p.tokenId, id: p.student.id, email: p.student.email })
+        : await requireLandlordPortal(input.token).then((p) => p && { tokenId: p.tokenId, id: p.landlord.id, email: p.landlord.email });
+    if (!signer) throw new DomainError("This access link is invalid, expired or revoked.");
+    if (!input.confirmDecline) throw new DomainError("Tick the box to confirm that you will not sign.", { confirmDecline: "Required." });
+    await portalDeclineContract({ contractId: input.contractId, accessTokenId: signer.tokenId, signerType: input.party, subjectId: signer.id, signerEmail: signer.email, reason: input.reason, verificationCode: input.verificationCode, ipAddress: await clientIp() });
+    return "You have declined this agreement. We have been told and will be in touch.";
   },
 );

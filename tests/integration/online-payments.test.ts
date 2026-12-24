@@ -5,6 +5,7 @@ import { db } from "@/lib/database/client";
 import { todayIn } from "@/lib/format";
 import { getPaymentGateway, WebhookSignatureError } from "@/lib/integrations/payments";
 import { saveSettings } from "@/lib/settings";
+import { sendContract } from "@/modules/contracts/service";
 import { allocateRoom } from "@/modules/allocations/service";
 import { handlePaymentWebhook, onlinePaymentsAvailable, startOnlinePayment } from "@/modules/rent/online";
 import { reportSandboxOutcome } from "@/modules/rent/sandbox";
@@ -84,6 +85,9 @@ describe("online card payments (test mode)", () => {
     const application = await approvedApplication(w.studentA.id, w.propertyA.id);
     await allocateRoom(w.managerA, { applicationId: application.id, bedId: w.propertyA.rooms[0].beds[0].id, ...term(), depositAmount: 50000 });
     const deposit = await db.deposit.findFirstOrThrow({ where: { studentId: w.studentA.id } });
+    // Not asked for while the agreement is still a draft.
+    await expect(startOnlinePayment(w.studentA.id, { depositId: deposit.id })).rejects.toThrow("nothing to pay");
+    await sendContract(w.managerA, (await db.contract.findFirstOrThrow({ where: { studentId: w.studentA.id } })).id);
     const url = await startOnlinePayment(w.studentA.id, { depositId: deposit.id });
     await reportSandboxOutcome(ref(url), "succeeded");
     expect(await db.deposit.findUniqueOrThrow({ where: { id: deposit.id } })).toMatchObject({ amountPaid: 50000, status: "HELD" });

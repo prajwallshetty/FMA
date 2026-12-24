@@ -7,7 +7,7 @@ import { FilterBar } from "@/components/layout/filter-bar";
 import { EmptyState, Facts, Kpi, KpiGrid, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { runChecks } from "@/modules/verification/actions";
@@ -22,7 +22,7 @@ const WORKFLOWS = ["Student onboarding", "Landlord onboarding", "Rent", "Cleanin
 const version = (commit: string | null | undefined, dirty?: boolean) => (commit ? `version ${commit.slice(0, 7)}${dirty ? " with uncommitted changes" : ""}` : "unknown version");
 
 export default async function VerificationPage({ params, searchParams }: AreaProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   if (actor.role !== "ADMIN") notFound();
   const list = parseList(await searchParams, { sortable: [], defaultSort: "" });
   const v = await verificationOverview(actor);

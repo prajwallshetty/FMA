@@ -4,7 +4,7 @@ import { History, Plus } from "lucide-react";
 import { LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { RuleToggle } from "@/components/messaging/rule-toggle";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDateTime } from "@/lib/format";
 import { toggleAutomation } from "@/modules/automation/actions";
 import { delayLabel, triggerDef } from "@/modules/automation/definitions";
@@ -13,7 +13,7 @@ import { listRules } from "@/modules/automation/service";
 export const metadata: Metadata = { title: "Automations" };
 
 export default async function AutomationsPage({ params }: AreaProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   const rules = await listRules(actor);
   const root = `${base}/settings/automations`;
   return (

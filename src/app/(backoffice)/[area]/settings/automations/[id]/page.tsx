@@ -5,7 +5,7 @@ import { RuleForm } from "@/components/automation/rule-form";
 import { ActionButton } from "@/components/forms/form";
 import { EmptyState, LinkButton, PageHeader, Panel } from "@/components/layout/page";
 import { RuleToggle } from "@/components/messaging/rule-toggle";
-import { backOffice, type RecordProps } from "@/lib/backoffice";
+import { adminPage, type RecordProps } from "@/lib/backoffice";
 import { load } from "@/lib/load";
 import { deleteAutomation, toggleAutomation } from "@/modules/automation/actions";
 import { AUDIENCES, delayLabel, triggerDef } from "@/modules/automation/definitions";
@@ -15,7 +15,7 @@ import { propertyOptions } from "@/modules/properties/service";
 export const metadata: Metadata = { title: "Automation" };
 
 export default async function AutomationPage({ params }: RecordProps) {
-  const { actor, base } = await backOffice(params);
+  const { actor, base } = await adminPage(params);
   const { id } = await params;
   const rule = await load(getRule(actor, id));
   const [properties, preview] = await Promise.all([propertyOptions(actor), previewRule(actor, id)]);

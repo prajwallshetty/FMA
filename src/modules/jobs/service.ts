@@ -34,6 +34,7 @@ async function cleanup() {
     // These run hourly; a month of their runs is plenty to diagnose with.
     db.jobRun.deleteMany({ where: { job: { in: HOURLY }, startedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
     // Runs go with their event. Messages that were sent stay in their own history.
+    db.errorEvent.deleteMany({ where: { occurredAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
     db.automationEvent.deleteMany({ where: { status: "PROCESSED", occurredAt: { lt: new Date(now.getTime() - 365 * 86_400_000) }, runs: { none: { status: "PENDING" } } } }),
   ]);
   return { sessions: sessions.count, tokens: tokens.count, verifications: accessTokens.count, buckets: buckets.count };
@@ -74,7 +75,7 @@ export async function runJob(name: string, today: Date, options: { force?: boole
       where: { job_periodKey: { job: name, periodKey } },
       data: { status: "FAILED", error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error", finishedAt: new Date() },
     });
-    await tellAdmins(`job-failed:${name}:${isoDate(today)}`, "A daily job failed", `"${titleCase(name.replaceAll("-", "_"))}" did not finish. It is tried again with the next run. The reason is shown under Settings, Integrations.`);
+    await tellAdmins(`job-failed:${name}:${isoDate(today)}`, "A daily job failed", `"${titleCase(name.replaceAll("-", "_"))}" did not finish. It is tried again with the next run. The reason is shown under Settings, System health.`);
     return { job: name, failed: true };
   }
 }
@@ -126,7 +127,7 @@ export async function watchDailyJobs(now = new Date()) {
 
 /** Never lets a problem with telling people become a second problem. */
 async function tellAdmins(dedupeKey: string, title: string, body: string) {
-  await notifyManagers(null, { type: "system.alert", title, body, link: "/bo/settings/integrations", dedupeKey, whatsapp: false }).catch((error) => logger.error("Admins could not be told about a problem", { title, error }));
+  await notifyManagers(null, { type: "system.alert", title, body, link: "/bo/settings/health", dedupeKey, whatsapp: false }).catch((error) => logger.error("Admins could not be told about a problem", { title, error }));
 }
 
 export const recentJobRuns = () => Promise.all([

@@ -4,7 +4,7 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { ActionForm, CheckField, Field } from "@/components/forms/form";
 import { Facts, PageHeader, Panel } from "@/components/layout/page";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { appUrl } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
 import { credentialStatus, environmentProvider } from "@/lib/integrations/whatsapp";
@@ -16,7 +16,7 @@ import { whatsappConfig } from "@/modules/messaging/service";
 export const metadata: Metadata = { title: "WhatsApp settings" };
 
 export default async function WhatsAppSettings({ params }: AreaProps) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   if (!can(actor, "settings.manage")) notFound();
   const [config, creds] = [await whatsappConfig(), credentialStatus()];
   const provider = environmentProvider();

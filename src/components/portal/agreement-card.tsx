@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ActionForm, ConsentField, Field } from "@/components/forms/form";
 import { Panel } from "@/components/layout/page";
 import { PortalVerificationButton } from "@/components/portal/verification-button";
+import { declineAgreement } from "@/modules/portal/actions";
 import { SignaturePad } from "@/components/portal/signature-pad";
 import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -19,7 +20,7 @@ type AgreementContract = {
   expiresAt: Date | null;
   agreement: { reference: string } | null;
   documents: { id: string }[];
-  signatures: { id: string; signerType: string; signerName: string; status: string; signedAt: Date | null }[];
+  signatures: { id: string; signerType: string; signerName: string; status: string; signedAt: Date | null; declinedAt: Date | null }[];
 };
 
 export const canSign = (contract: Pick<AgreementContract, "status" | "signatures">, party: Party) =>
@@ -51,7 +52,7 @@ export function AgreementCard({ contract, party, token, name, email, action }: {
             {s.status === "SIGNED" ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden /> : <Clock className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
             <span className="min-w-0">
               <span className="block truncate font-medium text-primary">{s.signerName} ({titleCase(s.signerType)})</span>
-              <span className="block text-xs text-muted-foreground">{s.status === "SIGNED" ? `Signed ${formatDateTime(s.signedAt)}` : s.status === "DECLINED" ? "Not signed" : s.signerType === party && signing ? "Waiting for you" : "Not signed yet"}</span>
+              <span className="block text-xs text-muted-foreground">{s.status === "SIGNED" ? `Signed ${formatDateTime(s.signedAt)}` : s.status === "DECLINED" ? (s.declinedAt ? `Declined ${formatDateTime(s.declinedAt)}` : "Not signed") : s.signerType === party && signing ? "Waiting for you" : "Not signed yet"}</span>
             </span>
           </li>
         ))}
@@ -86,6 +87,18 @@ export function AgreementCard({ contract, party, token, name, email, action }: {
               </ActionForm>
             </Step>
           </ol>
+          <details className="mt-5 border-t border-border pt-3">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-muted-foreground">I do not want to sign this agreement</summary>
+            <p className="mb-3 text-muted-foreground">Declining withdraws the agreement for everyone. Get your code in step 2 first.</p>
+            <ActionForm action={declineAgreement} submit="Decline agreement">
+              <input type="hidden" name="token" value={token} />
+              <input type="hidden" name="party" value={party} />
+              <input type="hidden" name="contractId" value={contract.id} />
+              <Field name="verificationCode" label="6-digit code to decline" inputMode="numeric" autoComplete="one-time-code" required className="max-w-48" />
+              <Field name="reason" label="Reason (optional)" rows={3} />
+              <ConsentField name="confirmDecline" label="I will not sign this agreement." required />
+            </ActionForm>
+          </details>
         </div>
       )}
     </Panel>
