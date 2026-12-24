@@ -23,7 +23,7 @@ export async function signOut(page: Page) {
 // Next loads the pages behind visible links in advance. When a test moves on, those
 // loads are cancelled. Chromium says nothing, but Safari's and Firefox's engines report
 // it, in these words. A page that really fails is caught by what the tests look for.
-const CANCELLED = /_rsc=\S+ due to access control checks|TypeError: Load failed|NetworkError when attempting to fetch resource/;
+const CANCELLED = /_rsc=\S+ due to access control checks|TypeError: Load failed|NetworkError when attempting to fetch resource|TypeError: Error in input stream/;
 const wasCancelled = (text: string) => E2E_BROWSER !== "chromium" && CANCELLED.test(text);
 
 export function trackProblems(page: Page) {
