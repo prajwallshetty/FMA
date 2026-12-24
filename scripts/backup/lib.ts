@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -21,6 +21,57 @@ export function need(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
   return value;
+}
+
+// Encrypted objects are: this marker, a 12-byte nonce, the ciphertext, a 16-byte tag.
+const MARKER = Buffer.from("FMAENC1");
+const OVERHEAD = MARKER.length + 12 + 16;
+
+/** The 32-byte key from BACKUP_ENCRYPTION_KEY, or null when none is set. */
+export function encryptionKey(value = process.env.BACKUP_ENCRYPTION_KEY) {
+  if (!value) return null;
+  if (!/^[0-9a-f]{64}$/i.test(value)) throw new Error("BACKUP_ENCRYPTION_KEY must be 64 hex characters: openssl rand -hex 32");
+  return Buffer.from(value, "hex");
+}
+
+// The name is part of what is authenticated, so one file cannot be passed off as another.
+export function seal(key: Buffer, name: string, bytes: Uint8Array) {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, nonce).setAAD(Buffer.from(name));
+  return Buffer.concat([MARKER, nonce, cipher.update(bytes), cipher.final(), cipher.getAuthTag()]);
+}
+
+export function unseal(key: Buffer, name: string, sealed: Uint8Array) {
+  const data = Buffer.from(sealed);
+  if (data.length < OVERHEAD || !data.subarray(0, MARKER.length).equals(MARKER)) throw new Error(`${name} is not an encrypted backup file`);
+  const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(MARKER.length, MARKER.length + 12)).setAAD(Buffer.from(name));
+  decipher.setAuthTag(data.subarray(data.length - 16));
+  try {
+    return Buffer.concat([decipher.update(data.subarray(MARKER.length + 12, data.length - 16)), decipher.final()]);
+  } catch {
+    throw new Error(`${name} cannot be decrypted: wrong key, or the file was changed`);
+  }
+}
+
+/**
+ * The backup store. Everything in it is encrypted when a key is set, and a key
+ * is required for a bucket: copies of passports and contracts never leave this
+ * machine readable.
+ */
+export function openBackupStore(location: string): Store {
+  const store = openStore(location);
+  const key = encryptionKey();
+  if (!key) {
+    if (location.startsWith("s3://")) throw new Error("BACKUP_ENCRYPTION_KEY is required for a backup in a bucket");
+    return store;
+  }
+  return {
+    label: store.label,
+    list: async (prefix) => (await store.list(prefix)).map((f) => ({ key: f.key, bytes: f.bytes - OVERHEAD })),
+    get: async (name) => unseal(key, name, await store.get(name)),
+    put: (name, bytes) => store.put(name, seal(key, name, bytes)),
+    remove: (name) => store.remove(name),
+  };
 }
 
 /** A folder on this machine, or s3://bucket/prefix. */

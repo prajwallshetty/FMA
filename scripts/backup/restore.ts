@@ -2,6 +2,7 @@
 // matches what was backed up. It never overwrites: a database that already has
 // tables is refused, so a restore can not destroy live data by mistake.
 //   BACKUP_TARGET        where backups are kept
+//   BACKUP_ENCRYPTION_KEY the key the backup was made with
 //   RESTORE_DATABASE_URL an empty database
 //   RESTORE_FILES_TO     s3://bucket or a folder for the files (optional)
 //   npx tsx scripts/backup/restore.ts [stamp] [--report file.json]    default: the newest backup
@@ -9,11 +10,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { connect, digest, fingerprint, need, openStore, pgEnv, pgTool, type Manifest } from "./lib";
+import { connect, digest, fingerprint, need, openBackupStore, openStore, pgEnv, pgTool, type Manifest } from "./lib";
 
 async function main() {
   const started = Date.now();
-  const target = openStore(need("BACKUP_TARGET"));
+  const target = openBackupStore(need("BACKUP_TARGET"));
   const url = need("RESTORE_DATABASE_URL");
   if (url === process.env.DATABASE_URL) throw new Error("RESTORE_DATABASE_URL is the live database. Restore into an empty one.");
   const args = process.argv.slice(2);
@@ -50,8 +51,9 @@ async function main() {
     const sums = new Map((await client.query<{ k: string; s: string }>('select "storageKey" k, "sha256" s from "DocumentVersion"')).rows.map((r) => [r.k, r.s]));
     const destination = process.env.RESTORE_FILES_TO ? openStore(process.env.RESTORE_FILES_TO) : null;
     for (const { key, bytes } of manifest.files) {
-      const content = await target.get(`files/${key}`).catch(() => null);
-      if (!content) problems.push(`file ${key}: not in the backup`);
+      let reason = "not in the backup";
+      const content = await target.get(`files/${key}`).catch((error: Error) => { if (error.message.includes("decrypted")) reason = "content changed"; return null; });
+      if (!content) problems.push(`file ${key}: ${reason}`);
       else if (content.length !== bytes || (sums.has(key) && digest(content) !== sums.get(key))) problems.push(`file ${key}: content changed`);
       else { await destination?.put(key, content); restoredFiles++; }
     }

@@ -2,16 +2,17 @@
 //   DATABASE_URL      the direct (not pooled) connection string
 //   FILES_SOURCE      s3://bucket, or the uploads folder (default .data/uploads)
 //   BACKUP_TARGET     s3://other-bucket/prefix, or a folder
+//   BACKUP_ENCRYPTION_KEY  64 hex characters; required when the target is a bucket
 //   BACKUP_KEEP_DAYS  how long backups are kept (default 35). The newest 7 are always kept.
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { connect, digest, fingerprint, need, openStore, pgEnv, pgTool, referencedFiles, type Manifest } from "./lib";
+import { connect, digest, encryptionKey, fingerprint, need, openBackupStore, openStore, pgEnv, pgTool, referencedFiles, type Manifest } from "./lib";
 
 async function main() {
   const url = need("DATABASE_URL");
-  const target = openStore(need("BACKUP_TARGET"));
+  const target = openBackupStore(need("BACKUP_TARGET"));
   const source = openStore(process.env.FILES_SOURCE ?? ".data/uploads");
   const keepDays = Number(process.env.BACKUP_KEEP_DAYS ?? 35);
   if (!(keepDays >= 1)) throw new Error("BACKUP_KEEP_DAYS must be 1 or more");
@@ -56,7 +57,7 @@ async function main() {
 
     const removed = await prune(target, createdAt, keepDays);
     const total = Object.values(tables).reduce((sum, t) => sum + t.rows, 0);
-    console.log(JSON.stringify({ stamp, target: target.label, tables: Object.keys(tables).length, rows: total, dumpBytes: dump.length, files: files.length, copied, missing: missing.length, removed }));
+    console.log(JSON.stringify({ stamp, target: target.label, tables: Object.keys(tables).length, rows: total, dumpBytes: dump.length, encrypted: Boolean(encryptionKey()), files: files.length, copied, missing: missing.length, removed }));
     if (missing.length) console.error(`Warning: ${missing.length} files the database refers to are not in storage:\n${missing.slice(0, 20).join("\n")}`);
   } finally {
     await client.end();

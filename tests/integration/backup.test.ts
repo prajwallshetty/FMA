@@ -86,6 +86,42 @@ describe.skipIf(tools.status !== 0)("backup and restore", () => {
     expect(restore().stderr).toContain("damaged");
   }, 60_000);
 
+  const KEY = "0123456789abcdef".repeat(4);
+  const stored = () => readdirSync(env.BACKUP_TARGET, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+
+  it("encrypts everything it stores, and restores it with the same key", async () => {
+    expect(JSON.parse(backup({ BACKUP_ENCRYPTION_KEY: KEY }))).toMatchObject({ encrypted: true, files: 1 });
+    for (const file of stored()) {
+      const content = readFileSync(file);
+      expect(content.subarray(0, 7).toString()).toBe("FMAENC1");
+      expect(content.toString("latin1")).not.toMatch(/passport|Student|PGDMP|%PDF/);
+    }
+    // A second run copies nothing again and still records the true file size.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(JSON.parse(backup({ BACKUP_ENCRYPTION_KEY: KEY }))).toMatchObject({ copied: 0, files: 1 });
+    const result = restore({ BACKUP_ENCRYPTION_KEY: KEY });
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, files: 1, problems: [] });
+    expect(readFileSync(path.join(env.RESTORE_FILES_TO, key), "utf8")).toContain("the student's passport");
+  }, 60_000);
+
+  it("cannot be read with another key, or after anyone has changed it", async () => {
+    backup({ BACKUP_ENCRYPTION_KEY: KEY });
+    expect(restore({ BACKUP_ENCRYPTION_KEY: "f".repeat(64) }).stderr).toContain("wrong key");
+    expect(restore().status).toBe(1);
+    const file = path.join(env.BACKUP_TARGET, "files", key);
+    const bytes = readFileSync(file);
+    bytes[25] ^= 1;
+    writeFileSync(file, bytes);
+    const changed = restore({ BACKUP_ENCRYPTION_KEY: KEY });
+    expect(changed.status).toBe(1);
+    expect(JSON.parse(changed.stdout).problems).toEqual([`file ${key}: content changed`]);
+  }, 60_000);
+
+  it("refuses to put a readable copy into a bucket, and refuses a weak key", () => {
+    expect(() => backup({ BACKUP_TARGET: "s3://somewhere/backups", BACKUP_ENCRYPTION_KEY: "" })).toThrow(/BACKUP_ENCRYPTION_KEY is required/);
+    expect(() => backup({ BACKUP_ENCRYPTION_KEY: "secret" })).toThrow(/64 hex characters/);
+  }, 60_000);
+
   it("removes backups past the retention period, but never the newest seven", async () => {
     backup();
     const folder = path.join(env.BACKUP_TARGET, "db");
@@ -105,4 +141,20 @@ describe.skipIf(tools.status !== 0)("backup and restore", () => {
     expect(readdirSync(path.join(env.BACKUP_TARGET, "files"))).toEqual(["students"]);
     expect(restore().status).toBe(0);
   }, 60_000);
+});
+
+// The guard in the nightly workflow, run exactly as GitHub would run it.
+describe("the nightly backup workflow", () => {
+  const workflow = readFileSync(".github/workflows/backup.yml", "utf8");
+  const guard = workflow.split("- name: Check the backup secrets\n        run: |\n")[1].split(/\n {6}- /)[0];
+  const secrets = { DATABASE_URL: "x", FILES_SOURCE: "x", BACKUP_TARGET: "x", BACKUP_ENCRYPTION_KEY: "x", AWS_ACCESS_KEY_ID: "x", AWS_SECRET_ACCESS_KEY: "x", AWS_REGION: "x" };
+  const run = (given: Record<string, string>) => spawnSync("bash", ["-e", "-c", guard], { env: { PATH: process.env.PATH!, ...given } as NodeJS.ProcessEnv, encoding: "utf8" });
+
+  it("fails, and says which secret is missing, instead of passing without a backup", () => {
+    expect(run(secrets).status).toBe(0);
+    for (const name of Object.keys(secrets)) expect(run({ ...secrets, [name]: "" }).status, name).toBe(1);
+    expect(run({}).stdout).toContain("NO BACKUP WAS MADE");
+    // No step is allowed to skip quietly.
+    expect(workflow).not.toMatch(/^\s+(- )?if:|continue-on-error/m);
+  });
 });

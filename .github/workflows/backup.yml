@@ -6,6 +6,7 @@ name: Nightly backup and restore drill
 #
 # Repository secrets: PRODUCTION_DATABASE_URL (the direct, not pooled, string),
 # PRODUCTION_FILES (s3://bucket), BACKUP_TARGET (s3://other-bucket/prefix),
+# BACKUP_ENCRYPTION_KEY (openssl rand -hex 32; keep a copy outside GitHub),
 # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, and optionally
 # VERIFICATION_URL and VERIFICATION_TOKEN to show the result in the app.
 on:
@@ -40,34 +41,38 @@ jobs:
       DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
       FILES_SOURCE: ${{ secrets.PRODUCTION_FILES }}
       BACKUP_TARGET: ${{ secrets.BACKUP_TARGET }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
     steps:
       - uses: actions/checkout@v5
-      - name: Skip until the backup secrets are set
-        id: configured
+      # A run that made no backup must never look like a success.
+      - name: Check the backup secrets
         run: |
-          if [ -z "$DATABASE_URL" ] || [ -z "$FILES_SOURCE" ] || [ -z "$BACKUP_TARGET" ]; then
-            echo "::warning::Backup secrets are not set. NO BACKUP WAS MADE."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          missing=""
+          [ -n "$DATABASE_URL" ] || missing="$missing PRODUCTION_DATABASE_URL"
+          [ -n "$FILES_SOURCE" ] || missing="$missing PRODUCTION_FILES"
+          [ -n "$BACKUP_TARGET" ] || missing="$missing BACKUP_TARGET"
+          [ -n "$BACKUP_ENCRYPTION_KEY" ] || missing="$missing BACKUP_ENCRYPTION_KEY"
+          [ -n "$AWS_ACCESS_KEY_ID" ] || missing="$missing AWS_ACCESS_KEY_ID"
+          [ -n "$AWS_SECRET_ACCESS_KEY" ] || missing="$missing AWS_SECRET_ACCESS_KEY"
+          [ -n "$AWS_REGION" ] || missing="$missing AWS_REGION"
+          if [ -n "$missing" ]; then
+            echo "::error::NO BACKUP WAS MADE. Missing repository secrets:$missing"
+            exit 1
           fi
-      - if: steps.configured.outputs.ready == 'true'
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - if: steps.configured.outputs.ready == 'true'
-        name: Install tools
+      - name: Install tools
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-18
           echo "PG_BIN=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
           npm ci
-      - if: steps.configured.outputs.ready == 'true'
-        name: Back up, restore and compare
+      - name: Back up, restore and compare
         run: |
           mkdir -p .data/drill
           start=$(date +%s%3N); ok=true
@@ -79,8 +84,7 @@ jobs:
           echo "Backup and restore: $ok"
         env:
           RESTORE_DATABASE_URL: postgresql://sams:sams@localhost:5432/drill
-      - if: steps.configured.outputs.ready == 'true'
-        name: Report to the site
+      - name: Report to the site
         run: |
           npx tsx scripts/verify/collect.ts .data/drill .data/drill/report.json
           if [ -n "$VERIFICATION_URL" ] && [ -n "$VERIFICATION_TOKEN" ]; then npx tsx scripts/verify/send.ts .data/drill/report.json; fi
