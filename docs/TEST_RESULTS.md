@@ -2,13 +2,13 @@
 
 <!-- Written by `npm run verify:summary`. Do not edit by hand. -->
 
-Commit `a383508`, 2026-12-23 21:50 UTC, 11 minutes, on: Local, isolated test database.
+Commit `71cc46e`, 2026-12-24 05:42 UTC, 10 minutes, on: Local, isolated test database.
 
 | | |
 | --- | --- |
-| Automated tests | 300 passed, 0 failed, 0 skipped |
+| Automated tests | 339 passed, 0 failed, 0 skipped |
 | Production build | Succeeded |
-| Test cases | 126 of 144 passed, 0 failed, 18 not tested |
+| Test cases | 147 of 165 passed, 0 failed, 18 not tested |
 
 A test case passes only if every automated test behind it ran and passed. The cases not tested need a person, a live account or a deployed site.
 
@@ -94,6 +94,13 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | PAY-03 | Refunds |  | 2 | Passed |
 | PAY-04 | Deposits |  | 3 | Passed |
 | PAY-05 | Live card payment |  |  | Not tested |
+| PAY-06 | Card payments are off until chosen |  | 1 | Passed |
+| PAY-07 | Part and full card payment |  | 2 | Passed |
+| PAY-08 | Card payment limits |  | 3 | Passed |
+| PAY-09 | Deposit by card |  | 1 | Passed |
+| PAY-10 | Signed card reports only, once |  | 2 | Passed |
+| PAY-11 | Refunds and disputes at the provider |  | 3 | Passed |
+| PAY-12 | No real money without approval |  | 1 | Passed |
 | | **Cleaning** | | | |
 | CLN-01 | Cleaning rota | TEST 04 | 4 | Passed |
 | CLN-02 | Student completes, manager verifies | TEST 04 | 3 | Passed |
@@ -108,6 +115,7 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | DOC-03 | Receipts |  | 1 | Passed |
 | DOC-04 | Photos lose their location |  | 2 | Passed |
 | DOC-05 | Large phone photos |  | 1 | Passed |
+| DOC-06 | Harmful uploads are refused |  | 2 | Passed |
 | | **E-signatures** | | | |
 | SIG-01 | Student and landlord both sign | TEST 06 | 2 | Passed |
 | SIG-02 | Evidence for each signature | TEST 06 | 2 | Passed |
@@ -116,6 +124,9 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | SIG-05 | Expired and withdrawn agreements | TEST 06 | 3 | Passed |
 | SIG-06 | Staff scope |  | 1 | Passed |
 | SIG-07 | Legal review | TEST 06 |  | Not tested |
+| SIG-08 | A party declines |  | 2 | Passed |
+| SIG-09 | Issued again |  | 1 | Passed |
+| SIG-10 | Landlord signature switched off |  | 1 | Passed |
 | | **PDF storage** | | | |
 | PDF-01 | Signed files cannot be changed | TEST 06 | 2 | Passed |
 | PDF-02 | Private files |  | 2 | Passed |
@@ -127,6 +138,7 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | WA-04 | No duplicates | TEST 07 | 1 | Passed |
 | WA-05 | Delivery status | TEST 07 | 2 | Passed |
 | WA-06 | Real WhatsApp delivery | TEST 07 |  | Not tested |
+| WA-07 | Property announcement with email copy |  | 1 | Passed |
 | | **Automated reminders** | | | |
 | REM-01 | Rent reminders | TEST 07 | 2 | Passed |
 | REM-02 | Cleaning reminders | TEST 07 | 2 | Passed |
@@ -186,6 +198,9 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | SEC-10 | Private links stay out of the error log |  | 1 | Passed |
 | SEC-11 | Privacy notice and imprint |  | 1 | Passed |
 | SEC-12 | Legal texts on the live site |  |  | Not tested |
+| SEC-13 | Admin pages keep their data |  | 1 | Passed |
+| SEC-14 | Restriction of processing |  | 1 | Passed |
+| SEC-15 | Email is safe and honest |  | 3 | Passed |
 | | **Performance** | | | |
 | PRF-01 | Admin pages with 2,000 residents |  | 2 | Passed |
 | PRF-02 | Reports with 24,000 invoices |  | 1 | Passed |
@@ -197,6 +212,9 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | BKP-03 | Damage is detected |  | 1 | Passed |
 | BKP-04 | Retention |  | 1 | Passed |
 | BKP-05 | Nightly production backup restored |  | 1 | Not tested |
+| BKP-06 | Encrypted backups |  | 3 | Passed |
+| BKP-07 | A missing secret fails the run |  | 1 | Passed |
+| BKP-08 | Late backups are noticed |  | 2 | Passed |
 | | **Deployment health** | | | |
 | DEP-01 | Production build |  | 3 | Passed |
 | DEP-02 | Database reachable |  |  | Not tested |
@@ -210,3 +228,6 @@ A test case passes only if every automated test behind it ran and passed. The ca
 | DEP-10 | Monitoring |  | 2 | Passed |
 | DEP-11 | Files and links open behind a proxy |  | 1 | Passed |
 | DEP-12 | Failure and recovery |  | 1 | Passed |
+| DEP-13 | System health page |  | 4 | Passed |
+| DEP-14 | Settings are checked |  | 1 | Passed |
+| DEP-15 | Email delivery reports |  | 2 | Passed |
