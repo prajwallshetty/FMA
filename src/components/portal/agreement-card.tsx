@@ -94,7 +94,7 @@ export function AgreementCard({ contract, party, token, name, email, action }: {
               <input type="hidden" name="token" value={token} />
               <input type="hidden" name="party" value={party} />
               <input type="hidden" name="contractId" value={contract.id} />
-              <Field name="verificationCode" label="6-digit code to decline" inputMode="numeric" autoComplete="one-time-code" required className="max-w-48" />
+              <Field name="verificationCode" label="Code to decline" inputMode="numeric" autoComplete="one-time-code" required className="max-w-48" />
               <Field name="reason" label="Reason (optional)" rows={3} />
               <ConsentField name="confirmDecline" label="I will not sign this agreement." required />
             </ActionForm>

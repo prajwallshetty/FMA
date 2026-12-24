@@ -65,7 +65,7 @@ test("a student declines an agreement and staff see why", async ({ page }) => {
   await card.getByRole("button", { name: "Email me a code" }).click();
   await toast(page, "Code sent to your email.");
   await card.getByText("I do not want to sign this agreement").click();
-  await card.getByLabel("6-digit code to decline").fill(lastOtpCode("student@example.com"));
+  await card.getByLabel("Code to decline").fill(lastOtpCode("student@example.com"));
   await card.getByLabel("Reason (optional)").fill("The hours are wrong.");
   await card.getByLabel("I will not sign this agreement.").check();
   await card.getByRole("button", { name: "Decline agreement" }).click();
