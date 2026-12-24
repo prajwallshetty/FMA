@@ -103,7 +103,8 @@ export async function NotificationsPanel({ actor, params, basePath }: { actor: A
           <ul>
             {rows.map((n) => (
               <li key={n.id} className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-0">
-                <span aria-label={n.readAt ? "Read" : "Unread"} className={`mt-1.5 size-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-brand"}`} />
+                <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-brand"}`} />
+                <span className="sr-only">{n.readAt ? "Read" : "Unread"}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-primary">{n.link ? <Link href={n.link} className="hover:underline">{n.title}</Link> : n.title}</p>
                   <p className="whitespace-pre-line text-sm text-muted-foreground">{n.body}</p>

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { devices, expect, test, type Page } from "@playwright/test";
 import { lastOtpCode, PASSWORD, signIn, signOut, toast, trackProblems } from "./helpers";
 
@@ -75,6 +76,13 @@ test("a student declines an agreement and staff see why", async ({ page }) => {
   await page.goto(contract);
   await expect(page.getByText("The hours are wrong.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reissue" })).toBeVisible();
+  // The administrator now has something in the notification list, which must be readable by everyone.
+  await page.goto("/admin/notifications");
+  await expect(page.getByText("Agreement declined").first()).toBeVisible();
+  // Buttons fade in once the page can respond to them; measure contrast after that.
+  await expect(page.getByRole("button", { name: "Mark all as read" })).toHaveCSS("opacity", "1");
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0].target}`)).toEqual([]);
   expect(problems).toEqual([]);
 });
 
