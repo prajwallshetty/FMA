@@ -11,6 +11,7 @@ import { expireContracts } from "@/modules/contracts/service";
 import { expireInvitations } from "@/modules/invitations/service";
 import { deliverNotifications, notifyManagers } from "@/modules/notifications/service";
 import { generateInvoices, processOverdue } from "@/modules/rent/service";
+import { reconcilePayments } from "@/modules/rent/online";
 import { applyRetention } from "@/modules/privacy/retention";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -42,6 +43,7 @@ const JOBS: Record<string, (today: Date) => Promise<Prisma.InputJsonValue>> = {
   "end-allocations": endDueAllocations,
   "generate-invoices": (today) => generateInvoices(today),
   "process-overdue": processOverdue,
+  "reconcile-payments": () => reconcilePayments(),
   "generate-cleaning": () => generateDueCleaningTasks(),
   "mark-missed-cleaning": () => markMissedCleaning(),
   "find-ending-stays": findEndingStays,

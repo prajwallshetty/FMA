@@ -532,6 +532,8 @@ model Student {
   photoKey          String?
   // Set when personal data was erased on request. Financial records stay.
   erasedAt          DateTime?     @db.Timestamptz(3)
+  // Set while processing is restricted (GDPR Art. 18): no messages, automations or automatic erasure.
+  processingRestrictedAt DateTime?  @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -875,6 +877,8 @@ model Signature {
   viewedAt           DateTime?       @db.Timestamptz(3)
   verifiedAt         DateTime?       @db.Timestamptz(3)
   signedAt           DateTime?       @db.Timestamptz(3)
+  declinedAt         DateTime?       @db.Timestamptz(3)
+  declineReason      String?
   ipAddress          String?
   userAgent          String?
   documentSha256     String?
@@ -916,6 +920,7 @@ model Deposit {
   agreement RentalAgreement @relation(fields: [rentalAgreementId], references: [id], onDelete: Restrict)
   student   Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
   property  Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  transactions PaymentTransaction[]
 
   @@index([studentId, status])
   @@index([propertyId, status])
@@ -976,7 +981,9 @@ model Invoice {
 
 model PaymentTransaction {
   id             String              @id @default(cuid())
-  invoiceId      String
+  // Money for either an invoice or a deposit.
+  invoiceId      String?
+  depositId      String?
   provider       TransactionProvider
   type           TransactionType     @default(CHARGE)
   providerRef    String
@@ -988,12 +995,15 @@ model PaymentTransaction {
   createdAt      DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
 
-  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  deposit     Deposit? @relation(fields: [depositId], references: [id], onDelete: Restrict)
   initiatedBy User?    @relation(fields: [initiatedById], references: [id], onDelete: SetNull)
   payment     Payment?
 
   @@unique([provider, providerRef])
   @@index([invoiceId, status])
+  @@index([depositId, status])
+  @@index([status, createdAt])
 }
 
 model Payment {
@@ -1347,6 +1357,9 @@ model Notification {
   lastError     String?
   readAt        DateTime?           @db.Timestamptz(3)
   sentAt        DateTime?           @db.Timestamptz(3)
+  /// The email provider's id, used to match its delivery reports.
+  providerMessageId String?
+  deliveredAt   DateTime?           @db.Timestamptz(3)
   createdAt     DateTime            @default(now()) @db.Timestamptz(3)
 
   user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1361,6 +1374,7 @@ model Notification {
   @@index([landlordId, channel, readAt])
   @@index([status, nextAttemptAt])
   @@index([dedupeKey])
+  @@index([providerMessageId])
 }
 
 model AuditLog {
@@ -1707,4 +1721,16 @@ model RoomInspection {
   @@index([propertyId, status, scheduledFor])
   @@index([status, scheduledFor])
   @@index([roomId])
+}
+
+/// A server error, without its message: messages can quote personal data.
+model ErrorEvent {
+  id         String   @id @default(cuid())
+  route      String
+  method     String
+  name       String
+  digest     String?
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([occurredAt])
 }

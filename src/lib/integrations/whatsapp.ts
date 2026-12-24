@@ -62,7 +62,12 @@ const twilio: WhatsAppProvider = {
 
 // WhatsApp Business Platform (Cloud API). Credentials come only from the
 // environment: WHATSAPP_META_TOKEN and WHATSAPP_META_PHONE_NUMBER_ID.
-const META_VERSION = "v21.0";
+// Meta retires each API version after about two years, so it can be raised without a release.
+export const metaApiVersion = () => {
+  const wanted = env("WHATSAPP_META_API_VERSION");
+  return wanted && /^v\d{1,3}\.\d$/.test(wanted) ? wanted : "v25.0";
+};
+
 const meta: WhatsAppProvider = {
   key: "meta",
   live: true,
@@ -80,7 +85,7 @@ const meta: WhatsAppProvider = {
           },
         }
       : { messaging_product: "whatsapp", to: to.replace(/^\+/, ""), type: "text", text: { body, preview_url: false } };
-    const response = await fetchWithRetry("whatsapp", `https://graph.facebook.com/${META_VERSION}/${phoneId}/messages`, {
+    const response = await fetchWithRetry("whatsapp", `https://graph.facebook.com/${metaApiVersion()}/${phoneId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${requireEnv("WHATSAPP_META_TOKEN")}`, "Content-Type": "application/json" },
       body: JSON.stringify(payload),

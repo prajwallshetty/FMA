@@ -1,11 +1,13 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { clientIp } from "@/lib/auth/session";
 import { db } from "@/lib/database/client";
+import { appUrl } from "@/lib/env";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { DomainError } from "@/lib/errors";
 import { publicAction } from "@/lib/forms/action";
-import { checkbox, id, optionalDate, optionalText, text } from "@/lib/forms/fields";
+import { checkbox, id, money, optionalDate, optionalText, text } from "@/lib/forms/fields";
 import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
 import {
   requireLandlordPortal,
@@ -21,6 +23,7 @@ import {
 } from "@/modules/cleaning/service";
 import { portalSignContract } from "@/modules/contracts/service";
 import { createStudentPortalMaintenance } from "@/modules/maintenance/service";
+import { startOnlinePayment } from "@/modules/rent/online";
 import { contactChange } from "@/modules/students/service";
 import {
   AccessSubjectType,
@@ -219,5 +222,18 @@ export const updateStudentPortalProfile = publicAction(
       }),
     ]);
     return "Personal information updated.";
+  },
+);
+
+export const payOnline = publicAction(
+  z.object({ token: text(200), invoiceId: id.optional(), depositId: id.optional(), amount: money.optional() }),
+  async ({ token, ...target }) => {
+    const portal = await requireStudentPortal(token);
+    if (!portal) throw new DomainError("Your link is no longer valid.");
+    await enforceRateLimit(`checkout:${portal.student.id}`, 10, 900);
+    const url = await startOnlinePayment(portal.student.id, target);
+    // Lets the return page find the way back without the private link ever going to the payment provider.
+    (await cookies()).set("fma_pay_return", token, { httpOnly: true, sameSite: "lax", secure: appUrl().startsWith("https"), path: "/pay", maxAge: 3600 });
+    return { redirect: url };
   },
 );

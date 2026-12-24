@@ -23,6 +23,7 @@ import { portalNotifications } from "@/modules/notifications/service";
 import {
   acknowledgePortalCheckIn,
   completePortalCleaning,
+  payOnline,
   signStudentAgreement,
   submitPortalMaintenance,
   togglePortalCleaningChecklist,
@@ -30,6 +31,7 @@ import {
   uploadPortalCleaningPhoto,
 } from "@/modules/portal/actions";
 import { monthFrom, studentTodo } from "@/modules/portal/todo";
+import { onlinePaymentsAvailable } from "@/modules/rent/online";
 import { studentPortalFinancials } from "@/modules/rent/service";
 import { outstanding } from "@/modules/rent/status";
 import { db } from "@/lib/database/client";
@@ -65,6 +67,12 @@ export default async function StudentPortalPage({ params, searchParams }: { para
   const room = allocation?.bed.room;
   const openCleaning = cleaningTasks.filter((t) => ["ASSIGNED", "MISSED"].includes(t.status) && !t.verifiedById).length;
   const toSign = contracts.filter((c) => canSign(c, "STUDENT"));
+
+  const canPay = await onlinePaymentsAvailable();
+  const payable = [
+    ...financials.invoices.filter((i) => i.status !== "PAID" && i.status !== "REFUNDED" && outstanding(i) > 0).map((i) => ({ id: i.id, kind: "invoiceId", label: i.number, detail: `${i.description} · due ${formatDate(i.dueDate)}`, owed: outstanding(i), currency: i.currency })),
+    ...financials.deposits.filter((d) => d.status === "PENDING" && outstanding(d) > 0).map((d) => ({ id: d.id, kind: "depositId", label: "Security deposit", detail: d.property.name, owed: outstanding(d), currency: d.currency })),
+  ];
 
   return (
     <PortalShell organization={settings.organizationName} title={`Hello, ${student.name.split(" ")[0]}`} badge={<StatusBadge status={student.status} />}>
@@ -235,6 +243,23 @@ export default async function StudentPortalPage({ params, searchParams }: { para
 
           {/* 2. Rent, Deposits & Payment History */}
           <TabsContent value="rent" className="grid gap-4">
+            {canPay && payable.length > 0 && (
+              <Panel title="Pay by card" description="Your card details go to the payment provider only. A payment shows as paid once the provider confirms it.">
+                <ul className="grid gap-4 md:grid-cols-2">
+                  {payable.map((item) => (
+                    <li key={item.id} className="rounded-2xl border border-border p-4">
+                      <p className="font-medium text-primary">{item.label}</p>
+                      <p className="mb-3 text-xs text-muted-foreground">{item.detail}</p>
+                      <ActionForm action={payOnline} submit="Pay by card">
+                        <input type="hidden" name="token" value={token} />
+                        <input type="hidden" name={item.kind} value={item.id} />
+                        <Field name="amount" label={`Amount (${item.currency})`} inputMode="decimal" defaultValue={(item.owed / 100).toFixed(2)} required hint="You can pay part of it." />
+                      </ActionForm>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            )}
             <Panel title="Invoices" flush>
               {financials.invoices.length === 0 ? (
                 <EmptyState title="No invoices issued yet" />

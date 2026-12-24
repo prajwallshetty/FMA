@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { sha256 } from "@/lib/auth/crypto";
 import { DomainError } from "@/lib/errors";
+import { scanBytes, scannerConfigured } from "@/lib/integrations/scanner";
 import { getStorage, sniffFile } from "@/lib/integrations/storage";
+import { logger } from "@/lib/logger";
+import { hasActiveContent } from "@/lib/pdf-safety";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Vercel caps request bodies at about 4.5 MB.
@@ -38,6 +41,23 @@ export async function storeUpload(file: FormDataEntryValue | null, prefix: strin
   const detected = sniffFile(original);
   if (!detected || !allowed.includes(detected.type)) {
     throw new DomainError("That file type is not allowed.", { [field]: `Allowed: ${allowed.map((t) => t.split("/")[1]).join(", ")}.` });
+  }
+  if (scannerConfigured()) {
+    let verdict: string;
+    try {
+      verdict = await scanBytes(original);
+    } catch (error) {
+      // Refused rather than stored unchecked.
+      logger.error("Upload could not be virus scanned", { error });
+      throw new DomainError("Uploads are not available right now.", { [field]: "The file could not be checked. Please try again shortly." });
+    }
+    if (verdict !== "clean") {
+      logger.warn("Infected upload refused", { finding: verdict, userId });
+      throw new DomainError("That file did not pass the virus check.", { [field]: "This file looks harmful and was not saved." });
+    }
+  }
+  if (detected.type === "application/pdf" && (await hasActiveContent(original))) {
+    throw new DomainError("That PDF contains scripts or attached files.", { [field]: "Print it to a new PDF, or upload a photo of the page instead." });
   }
   const bytes = detected.type.startsWith("image/") ? await cleanImage(original, allowed.includes("application/pdf") ? 3000 : 2000, field) : original;
   const storageKey = `${prefix}/${randomUUID()}.${detected.ext}`;

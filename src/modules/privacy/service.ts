@@ -95,6 +95,20 @@ export async function erasePersonalData(actor: Actor, person: Person, id: string
   await erase(actor, person, id);
 }
 
+/**
+ * GDPR article 18: the data stays, but nothing is done with it. Messages,
+ * automations and automatic erasure stop. The person keeps their private link.
+ */
+export async function setProcessingRestriction(actor: Actor, studentId: string, restricted: boolean) {
+  assertAdmin(actor);
+  const { count } = await db.student.updateMany({ where: { id: studentId, erasedAt: null }, data: { processingRestrictedAt: restricted ? new Date() : null } });
+  if (count === 0) throw new NotFoundError();
+  // Messages already waiting would otherwise still go out.
+  if (restricted) await db.messageLog.updateMany({ where: { studentId, status: "QUEUED" }, data: { status: "SKIPPED", error: "Processing of this person's data is restricted." } });
+  if (restricted) await db.notification.updateMany({ where: { studentId, channel: "EMAIL", status: "PENDING" }, data: { status: "SKIPPED" } });
+  await audit(actor, { action: restricted ? "student.processing_restricted" : "student.restriction_lifted", entityType: "Student", entityId: studentId });
+}
+
 /** Without a permission check: for erasePersonalData and the retention job only. */
 export async function erase(actor: Actor | "system", person: Person, id: string) {
   const record = person === "student" ? await db.student.findUnique({ where: { id } }) : await db.landlord.findUnique({ where: { id } });

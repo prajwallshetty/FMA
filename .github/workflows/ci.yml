@@ -25,6 +25,11 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Stripe's own API mock: checks the card-payment requests without an account.
+      stripe-mock:
+        image: stripe/stripe-mock:v0.197.0
+        ports:
+          - 12111:12111
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,6 +49,7 @@ jobs:
         env:
           VERIFY_PG: postgresql://sams:sams@localhost:5432
           VERIFY_SHARDS: "2"
+          STRIPE_MOCK_PORT: "12111"
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4

@@ -11,6 +11,7 @@ import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { studentScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
 import { recordEvent } from "@/modules/automation/events";
+import { notify } from "@/modules/notifications/service";
 import type { ReminderKind } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { renderTemplate, TEMPLATE_VARIABLES, unknownVariables, type Vars } from "./templates";
@@ -41,17 +42,17 @@ export async function saveWhatsappConfig(actor: Actor, config: WhatsAppConfig) {
 // ---------------------------------------------------------------- Queueing
 
 /** Who a message is for: a student, or a member of staff. Students are the only ones reminders go to. */
-export type Recipient = { studentId?: string; userId?: string; name: string; phone: string | null; optIn: boolean };
+export type Recipient = { studentId?: string; userId?: string; name: string; phone: string | null; optIn: boolean; restricted?: boolean };
 
 export async function recipientFor(studentId: string): Promise<(Recipient & { studentId: string; firstName: string }) | null> {
-  const s = await db.student.findUnique({ where: { id: studentId }, select: { id: true, name: true, phone: true, whatsappOptIn: true } });
+  const s = await db.student.findUnique({ where: { id: studentId }, select: { id: true, name: true, phone: true, whatsappOptIn: true, processingRestrictedAt: true } });
   if (!s) return null;
-  return { studentId: s.id, name: s.name, firstName: s.name.split(" ")[0], phone: s.phone, optIn: s.whatsappOptIn };
+  return { studentId: s.id, name: s.name, firstName: s.name.split(" ")[0], phone: s.phone, optIn: s.whatsappOptIn, restricted: Boolean(s.processingRestrictedAt) };
 }
 
 /** True when a WhatsApp message to this person could be sent at all. */
 export async function reachable(recipient: Recipient) {
-  return recipient.optIn && normalizePhone(recipient.phone, (await whatsappConfig()).defaultCountryCode).ok;
+  return recipient.optIn && !recipient.restricted && normalizePhone(recipient.phone, (await whatsappConfig()).defaultCountryCode).ok;
 }
 
 export type QueueInput = {
@@ -75,7 +76,10 @@ export async function queueMessage(input: QueueInput) {
   const phone = normalizePhone(input.recipient.phone, defaultCountryCode);
   let status: "QUEUED" | "SKIPPED" = "QUEUED";
   let error: string | null = null;
-  if (!input.recipient.optIn) {
+  if (input.recipient.restricted) {
+    status = "SKIPPED";
+    error = "Processing of this person's data is restricted.";
+  } else if (!input.recipient.optIn) {
     status = "SKIPPED";
     error = "This person has not agreed to receive WhatsApp messages.";
   } else if (!phone.ok) {
@@ -234,16 +238,18 @@ async function visibleStudents(actor: Actor, ids: string[]) {
 }
 
 /** A one-off message from staff, sent now or at a chosen time. */
-export async function sendManualMessage(actor: Actor, input: { studentIds: string[]; body: string; at?: Date }) {
+export async function sendManualMessage(actor: Actor, input: { studentIds: string[]; body: string; at?: Date; emailOthers?: boolean }) {
   assertCan(actor, "notifications.send");
   if (input.studentIds.length > 200) throw new DomainError("Choose at most 200 students at a time.");
   const bad = unknownVariables(input.body).concat([...input.body.matchAll(/\{(\w+)\}/g)].map((x) => x[1]).filter((v) => v in TEMPLATE_VARIABLES && v !== "name" && v !== "org"));
   if (bad.length) throw new DomainError(`A manual message can only use {name} and {org}, not ${[...new Set(bad)].map((b) => `{${b}}`).join(", ")}.`, { body: "Use only {name} and {org}." });
+  if (input.emailOthers && input.at && input.at > new Date()) throw new DomainError("Email copies are sent at once, so they cannot be scheduled.", { emailOthers: "Send now, or untick this." });
   const ids = await visibleStudents(actor, input.studentIds);
   const settings = await getSettings();
   const batch = randomUUID();
   let queued = 0;
   let skipped = 0;
+  const others: { studentId: string; name: string }[] = [];
   for (const id of ids) {
     const recipient = await recipientFor(id);
     if (!recipient) continue;
@@ -258,10 +264,15 @@ export async function sendManualMessage(actor: Actor, input: { studentIds: strin
     });
     if (created) queued++;
     else skipped++;
+    if (!(await reachable(recipient))) others.push({ studentId: id, name: recipient.firstName });
+  }
+  // Those WhatsApp cannot reach get the same words by email, with a copy in their portal.
+  if (input.emailOthers) {
+    await notify(others.map(({ studentId, name }) => ({ studentId, type: "announcement", title: `A message from ${settings.organizationName}`, body: renderTemplate(input.body, { name, org: settings.organizationName }), whatsapp: false, dedupeKey: `manual:${batch}:${studentId}` })));
   }
   await audit(actor, { action: "whatsapp.manual_message", entityType: "MessageLog", metadata: { recipients: ids.length, scheduled: Boolean(input.at) } });
   if (!input.at || input.at <= new Date()) await dispatchMessages(ids.length + 5);
-  return { recipients: ids.length, queued, skipped };
+  return { recipients: ids.length, queued, skipped, emailed: input.emailOthers ? others.length : 0 };
 }
 
 // ---------------------------------------------------------------- Reading

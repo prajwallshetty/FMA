@@ -8,6 +8,8 @@ import { checkbox, id, integer, optionalText, stringList, text } from "@/lib/for
 import { zonedDateTime } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { createCustomRule, deleteCustomRule, runReminders, setRuleEnabled, updateRule, updateTemplate } from "./reminders";
+import { db } from "@/lib/database/client";
+import { studentScope } from "@/lib/permissions/scope";
 import { retryMessage, saveWhatsappConfig, sendManualMessage } from "./service";
 
 const rule = z.object({
@@ -23,13 +25,17 @@ const rule = z.object({
 const offset = (r: { timing: "before" | "on" | "after"; days: number }) => (r.timing === "before" ? -r.days : r.timing === "after" ? r.days : 0);
 
 export const sendMessage = action(
-  { schema: z.object({ studentIds: stringList, body: text(1000), sendAt: optionalText(20) }), permission: "notifications.send" },
+  { schema: z.object({ studentIds: stringList, propertyId: id.optional(), emailOthers: checkbox, body: text(1000), sendAt: optionalText(20) }), permission: "notifications.send" },
   async (input, actor) => {
-    if (input.studentIds.length === 0) throw new DomainError("Choose at least one student.", { studentIds: "Choose at least one student." });
+    // Everyone living at a property, plus anyone ticked. Only students this person may see.
+    const residents = input.propertyId ? await db.student.findMany({ where: { AND: [studentScope(actor), { erasedAt: null, allocations: { some: { status: "ACTIVE", bed: { room: { propertyId: input.propertyId } } } } }] }, select: { id: true } }) : [];
+    const studentIds = [...new Set([...input.studentIds, ...residents.map((s) => s.id)])];
+    if (studentIds.length === 0) throw new DomainError("Choose a property or at least one student.", { studentIds: "Choose a property or at least one student." });
     const at = input.sendAt ? zonedDateTime(input.sendAt, (await getSettings()).timeZone) : undefined;
-    const r = await sendManualMessage(actor, { studentIds: input.studentIds, body: input.body, at });
+    const r = await sendManualMessage(actor, { studentIds, body: input.body, at, emailOthers: input.emailOthers });
     const skipped = r.queued < r.recipients ? ` ${r.recipients - r.queued} could not be queued.` : "";
-    return at && at > new Date() ? `Scheduled for ${r.recipients} student(s).${skipped}` : `Queued for ${r.recipients} student(s). Check the history for the delivery result.${skipped}`;
+    const emailed = r.emailed ? ` ${r.emailed} without WhatsApp will get it by email.` : "";
+    return at && at > new Date() ? `Scheduled for ${r.recipients} student(s).${skipped}` : `Queued for ${r.recipients} student(s). Check the history for the delivery result.${skipped}${emailed}`;
   },
 );
 

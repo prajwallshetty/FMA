@@ -14,12 +14,11 @@ import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { depositScope, invoiceScope, propertyScope } from "@/lib/permissions/scope";
 import { renderReceipt } from "@/lib/pdf";
 import { getSettings } from "@/lib/settings";
-import { beginWebhook, finishWebhook } from "@/lib/webhooks";
 import { notify, notifyManagers } from "@/modules/notifications/service";
 import { nextNumber } from "./numbering";
 import { billingPeriods, computeInvoiceStatus, depositOutcome, dueDateFor, netPaid, outstanding } from "./status";
 import { sha256 } from "@/lib/auth/crypto";
-import { DepositStatus, InvoiceStatus, PaymentMethod, type TransactionProvider } from "@/generated/prisma/enums";
+import { DepositStatus, InvoiceStatus, PaymentMethod } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
 const invoiceInclude = {
@@ -432,34 +431,8 @@ export async function recordManualPayment(
   return payment;
 }
 
-export async function handlePaymentWebhook(rawBody: string, headers: Headers) {
-  const gateway = getPaymentGateway();
-  const event = await gateway.parseWebhook(rawBody, headers);
-  const provider = gateway.key.toLowerCase();
-  if (!(await beginWebhook(provider, event.eventId, event.type))) return { duplicate: true };
-  try {
-    if (event.outcome === "ignored") {
-      await finishWebhook(provider, event.eventId, "IGNORED");
-      return { ignored: true };
-    }
-    const transaction = await db.paymentTransaction.findFirst({
-      where: event.transactionId ? { id: event.transactionId } : { provider: gateway.key as TransactionProvider, providerRef: event.providerRef },
-    });
-    if (!transaction) {
-      await finishWebhook(provider, event.eventId, "IGNORED", "No matching transaction");
-      return { ignored: true };
-    }
-    if (event.outcome === "succeeded") await settleTransaction(transaction.id);
-    else await failTransaction(transaction.id, event.outcome === "expired" ? "EXPIRED" : "FAILED", event.message);
-    await finishWebhook(provider, event.eventId, "PROCESSED");
-    return { processed: true };
-  } catch (error) {
-    await finishWebhook(provider, event.eventId, "FAILED", error instanceof Error ? error.message : "Unknown error");
-    throw error;
-  }
-}
-
-async function settleTransaction(transactionId: string) {
+/** Turns a confirmed card payment into money on the invoice or deposit. Safe to call again. */
+export async function settleTransaction(transactionId: string) {
   const today = await businessToday();
   const receiptNumber = await nextNumber("receipt");
   const result = await db.$transaction(async (tx) => {
@@ -469,35 +442,45 @@ async function settleTransaction(transactionId: string) {
     });
     if (count === 0) return null;
     const transaction = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId } });
+    if (transaction.depositId) {
+      await tx.$queryRaw`SELECT id FROM "Deposit" WHERE id = ${transaction.depositId} FOR UPDATE`;
+      const deposit = await tx.deposit.findUniqueOrThrow({ where: { id: transaction.depositId } });
+      const applied = deposit.status === DepositStatus.PENDING ? Math.min(transaction.amount, outstanding(deposit)) : 0;
+      const amountPaid = deposit.amountPaid + applied;
+      if (applied > 0) {
+        await tx.deposit.update({ where: { id: deposit.id }, data: { amountPaid, status: amountPaid >= deposit.amount ? DepositStatus.HELD : DepositStatus.PENDING, paidAt: new Date() } });
+      }
+      await audit("system", { action: "deposit.received", entityType: "Deposit", entityId: deposit.id, metadata: { amount: transaction.amount, amountPaid } }, tx);
+      return { deposit, excess: transaction.amount - applied, amount: transaction.amount, payment: null, invoice: null };
+    }
     const settled = await applyPayment(
       tx,
-      { invoiceId: transaction.invoiceId, amount: transaction.amount, method: PaymentMethod.CARD, paidAt: new Date(), transactionId, reference: transaction.providerRef },
+      { invoiceId: transaction.invoiceId!, amount: transaction.amount, method: PaymentMethod.CARD, paidAt: new Date(), transactionId, reference: transaction.providerRef },
       receiptNumber,
       today,
     );
     await audit("system", { action: "payment.settled", entityType: "Payment", entityId: settled.payment.id, metadata: { amount: transaction.amount } }, tx);
-    return settled;
+    return { deposit: null, amount: transaction.amount, ...settled };
   });
-  if (result) await afterSettlement(result.payment.id, result.invoice.number, result.excess);
-}
-
-async function failTransaction(transactionId: string, status: "FAILED" | "EXPIRED", message?: string) {
-  const today = await businessToday();
-  const transaction = await db.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId }, include: { invoice: true } });
-  const { count } = await db.paymentTransaction.updateMany({ where: { id: transactionId, status: "PENDING" }, data: { status, failureMessage: message } });
-  if (count === 0 || status === "EXPIRED") return;
-  const { invoice } = transaction;
-  await db.invoice.update({
-    where: { id: invoice.id },
-    data: { status: computeInvoiceStatus({ ...invoice, lastAttemptFailed: true }, today) },
-  });
+  if (!result) return;
+  if (result.payment) return afterSettlement(result.payment.id, result.invoice.number, result.excess);
+  const { deposit, amount, excess } = result;
   await notify({
-    studentId: invoice.studentId,
-    type: "payment.failed",
-    title: "Payment failed",
-    body: `Your payment for invoice ${invoice.number} did not go through. You have not been charged.`,
-    dedupeKey: `payment-failed:${transactionId}`,
+    studentId: deposit.studentId,
+    type: "deposit.received",
+    title: "Deposit payment received",
+    body: `We received ${formatMoney(amount, deposit.currency)} towards your security deposit.`,
+    dedupeKey: `deposit-payment:${transactionId}`,
   });
+  if (excess > 0) {
+    await notifyManagers(deposit.propertyId, {
+      type: "payment.overpaid",
+      title: "Overpayment needs review",
+      body: `A security deposit was overpaid by ${formatMoney(excess, deposit.currency)}. Please refund it in the payment provider's dashboard.`,
+      link: `/bo/payments`,
+      dedupeKey: `overpaid:${transactionId}`,
+    });
+  }
 }
 
 /** Returns all or part of a payment. Without an amount, everything not yet refunded goes back. */
@@ -527,6 +510,23 @@ export async function refundPayment(actor: Actor, paymentId: string, amount?: nu
       throw new DomainError("The payment provider could not process the refund. Nothing has changed.");
     }
   }
+  await bookRefund(actor, payment, refund, refundedAmount);
+}
+
+/** A refund already made at the provider: only the records are changed. */
+export async function recordRefund(actor: Actor | null, paymentId: string, amount: number) {
+  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { transaction: true, invoice: true } });
+  const refundedAmount = payment.refundedAmount + amount;
+  const { count } = await db.payment.updateMany({
+    where: { id: paymentId, status: "COMPLETED", refundedAmount: payment.refundedAmount },
+    data: { refundedAmount, refundedAt: new Date(), status: refundedAmount === payment.amount ? "REFUNDED" : "COMPLETED" },
+  });
+  if (count === 1) await bookRefund(actor, payment, amount, refundedAmount);
+}
+
+async function bookRefund(actor: Actor | null, payment: Prisma.PaymentGetPayload<{ include: { transaction: true; invoice: true } }>, refund: number, refundedAmount: number) {
+  const paymentId = payment.id;
+  const provider = payment.transaction?.provider;
   const today = await businessToday();
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${payment.invoiceId} FOR UPDATE`;
@@ -542,14 +542,14 @@ export async function refundPayment(actor: Actor, paymentId: string, amount?: nu
         status: "SUCCEEDED",
         amount: refund,
         currency: payment.currency,
-        initiatedById: actor.userId,
+        initiatedById: actor?.userId,
       },
     });
     await tx.invoice.update({
       where: { id: invoice.id },
       data: { amountPaid, status: computeInvoiceStatus({ amount: invoice.amount, amountPaid, dueDate: invoice.dueDate, hasRefund: true }, today) },
     });
-    await audit(actor, { action: "payment.refunded", entityType: "Payment", entityId: paymentId, metadata: { amount: refund } }, tx);
+    await audit(actor ?? "system", { action: "payment.refunded", entityType: "Payment", entityId: paymentId, metadata: { amount: refund } }, tx);
   });
   await notify({
     studentId: payment.studentId,

@@ -37,7 +37,7 @@ export async function notify(notices: Notice | Notice[]) {
 
   const [users, students, landlords] = await Promise.all([
     userIds.length ? db.user.findMany({ where: { id: { in: userIds }, isActive: true }, select: { id: true, name: true, phone: true, whatsappOptIn: true } }) : [],
-    studentIds.length ? db.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, name: true, phone: true, whatsappOptIn: true } }) : [],
+    studentIds.length ? db.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, name: true, phone: true, whatsappOptIn: true, processingRestrictedAt: true } }) : [],
     landlordIds.length ? db.landlord.findMany({ where: { id: { in: landlordIds }, archivedAt: null }, select: { id: true } }) : [],
   ]);
 
@@ -49,9 +49,13 @@ export async function notify(notices: Notice | Notice[]) {
   const now = new Date();
   const known = list.filter((n) => people.has((n.userId ?? n.studentId ?? n.landlordId)!));
 
+  // While someone's data is restricted they still find news in their portal, but nothing is sent out.
+  const restricted = new Set(students.filter((s) => s.processingRestrictedAt).map((s) => s.id));
+
   const rows = known.flatMap((notice) => {
-    const { email = true, whatsapp: _whatsapp, ...base } = notice;
+    const { email: wantsEmail = true, whatsapp: _whatsapp, ...base } = notice;
     void _whatsapp;
+    const email = wantsEmail && !restricted.has(notice.studentId ?? "");
     return [
       { ...base, channel: NotificationChannel.IN_APP, status: "SENT" as const, sentAt: now },
       ...(email ? [{ ...base, channel: NotificationChannel.EMAIL, status: "PENDING" as const }] : []),
@@ -64,7 +68,7 @@ export async function notify(notices: Notice | Notice[]) {
   // manual messages share one history, one consent check and one provider switch.
   const viaWhatsApp = known.flatMap((notice) => {
     const person = people.get((notice.userId ?? notice.studentId ?? notice.landlordId)!);
-    return person?.whatsappOptIn && person.phone && notice.whatsapp !== false ? [{ notice, person }] : [];
+    return person?.whatsappOptIn && person.phone && notice.whatsapp !== false && !restricted.has(notice.studentId ?? "") ? [{ notice, person }] : [];
   });
   if (viaWhatsApp.length > 0) {
     const [{ organizationName }, saved] = await Promise.all([getSettings(), db.messageTemplate.findUnique({ where: { key: UPDATE_TEMPLATE } })]);
@@ -126,8 +130,8 @@ export async function deliverNotifications(limit = 100) {
     try {
       const url = n.link ? `${appUrl()}${n.link}` : null;
       const text = url ? `${n.body}\n\n${url}` : n.body;
-      await getEmailProvider().send({ to: recipient.email, subject: n.title, text });
-      await db.notification.update({ where: { id: n.id }, data: { status: "SENT", sentAt: new Date(), lastError: null } });
+      const { id } = await getEmailProvider().send({ to: recipient.email, subject: n.title, text, idempotencyKey: `notification-${n.id}` });
+      await db.notification.update({ where: { id: n.id }, data: { status: "SENT", sentAt: new Date(), lastError: null, providerMessageId: id } });
       sent++;
     } catch (error) {
       logger.error("Notification delivery failed", { notificationId: n.id, channel: n.channel, error });
@@ -141,6 +145,33 @@ export async function deliverNotifications(limit = 100) {
     }
   }
   return { sent, considered: pending.length };
+}
+
+/**
+ * What the email provider learned after accepting a message. A bounce or a spam
+ * complaint means the person did not get it, so an admin is told.
+ */
+export async function applyEmailReport(report: { messageId?: string; outcome: "delivered" | "bounced" | "complained"; to: string; subject?: string; at: Date }) {
+  const sent = report.messageId ? await db.notification.findFirst({ where: { providerMessageId: report.messageId, channel: "EMAIL" } }) : null;
+  if (report.outcome === "delivered") {
+    if (sent) await db.notification.update({ where: { id: sent.id }, data: { deliveredAt: report.at } });
+    return;
+  }
+  const why = report.outcome === "bounced" ? "The address refused the message." : "The recipient marked it as spam.";
+  if (sent) await db.notification.update({ where: { id: sent.id }, data: { status: "FAILED", lastError: why } });
+  const admins = await db.user.findMany({ where: { isActive: true, roles: { some: { role: { name: RoleName.ADMIN } } } }, select: { id: true } });
+  // Never by email: a message about a bounced email must not be able to bounce itself for ever.
+  await notify(
+    admins.map(({ id }) => ({
+      userId: id,
+      type: "email.bounced",
+      title: "An email did not arrive",
+      body: `The email to ${report.to} was not delivered. ${why} Check the address on their record.`,
+      dedupeKey: `email-bounce:${report.messageId ?? `${report.to}:${report.at.toISOString().slice(0, 10)}`}`,
+      email: false,
+      whatsapp: false,
+    })),
+  );
 }
 
 export async function listNotifications(actor: Actor, params: ListParams): Promise<Paged<Notification>> {

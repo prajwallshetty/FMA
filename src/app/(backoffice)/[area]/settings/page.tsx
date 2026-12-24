@@ -30,6 +30,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
             <Field name="reminderDays" label="Overdue reminders (days after due)" defaultValue={s.reminderDays.join(", ")} required />
             <Field name="cleaningChecklist" label="Default cleaning checklist" rows={5} defaultValue={s.cleaningChecklist.join("\n")} required hint="One item per line." className="sm:col-span-2" />
             <div className="sm:col-span-2"><CheckField name="landlordCountersigns" label="Landlords sign tenancy agreements too" hint="On: a stay starts once both the student and the property's landlord have signed. Off: the student's signature is enough. Applies to agreements sent from now on." defaultChecked={s.landlordCountersigns} /></div>
+            <div className="sm:col-span-2"><CheckField name="onlinePayments" label="Students can pay by card" hint="Adds “Pay by card” to the student portal. It needs a connected Stripe account; live cards also need the account owner’s approval on the server." defaultChecked={s.onlinePayments} /></div>
             <Field name="agreementTerms" label="Student accommodation agreement terms" rows={7} defaultValue={s.agreementTerms} required className="sm:col-span-2" />
             <Field name="landlordAgreementTerms" label="Landlord management agreement terms" rows={6} defaultValue={s.landlordAgreementTerms} required className="sm:col-span-2" />
           </ActionForm>

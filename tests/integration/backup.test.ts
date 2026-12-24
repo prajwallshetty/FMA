@@ -148,7 +148,7 @@ describe("the nightly backup workflow", () => {
   const workflow = readFileSync(".github/workflows/backup.yml", "utf8");
   const guard = workflow.split("- name: Check the backup secrets\n        run: |\n")[1].split(/\n {6}- /)[0];
   const secrets = { DATABASE_URL: "x", FILES_SOURCE: "x", BACKUP_TARGET: "x", BACKUP_ENCRYPTION_KEY: "x", AWS_ACCESS_KEY_ID: "x", AWS_SECRET_ACCESS_KEY: "x", AWS_REGION: "x" };
-  const run = (given: Record<string, string>) => spawnSync("bash", ["-e", "-c", guard], { env: { PATH: process.env.PATH!, ...given } as NodeJS.ProcessEnv, encoding: "utf8" });
+  const run = (given: Record<string, string>) => spawnSync("bash", ["-e", "-c", guard], { env: { PATH: process.env.PATH!, ...given } as unknown as NodeJS.ProcessEnv, encoding: "utf8" });
 
   it("fails, and says which secret is missing, instead of passing without a backup", () => {
     expect(run(secrets).status).toBe(0);

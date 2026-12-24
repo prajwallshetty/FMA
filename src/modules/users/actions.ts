@@ -55,6 +55,7 @@ export const updateSettings = action(
       invoiceLeadDays: integer(0, 28),
       contractExpiryDays: integer(1, 90),
       landlordCountersigns: checkbox,
+      onlinePayments: checkbox,
       invitationExpiryDays: integer(1, 30),
       accessLinkExpiryDays: integer(1, 365),
       reminderDays: text(60).transform((v, ctx) => {

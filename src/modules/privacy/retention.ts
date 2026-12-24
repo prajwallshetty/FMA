@@ -19,6 +19,7 @@ const PER_RUN = 50;
 
 const applicants = (before: Date): Prisma.StudentWhereInput => ({
   erasedAt: null,
+  processingRestrictedAt: null,
   createdAt: { lt: before },
   allocations: { none: {} },
   invoices: { none: {} },
@@ -27,6 +28,7 @@ const applicants = (before: Date): Prisma.StudentWhereInput => ({
 
 const formerResidents = (before: Date): Prisma.StudentWhereInput => ({
   erasedAt: null,
+  processingRestrictedAt: null,
   allocations: { some: { status: "ENDED" }, every: { OR: [{ status: "CANCELLED" }, { status: "ENDED", endDate: { lt: before } }] } },
   applications: { none: { updatedAt: { gte: before } } },
 });

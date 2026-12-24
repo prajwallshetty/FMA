@@ -34,7 +34,7 @@ export default async function EditStudent({ params }: RecordProps) {
           <CheckField name="whatsappOptIn" label="Student agrees to receive WhatsApp messages" defaultChecked={s.whatsappOptIn} />
         </ActionForm>
       </Panel>
-      {actor.role === "ADMIN" && <PrivacyPanel person="student" id={s.id} erasedAt={s.erasedAt} />}
+      {actor.role === "ADMIN" && <PrivacyPanel person="student" id={s.id} erasedAt={s.erasedAt} restrictedAt={s.processingRestrictedAt} />}
     </div>
   );
 }

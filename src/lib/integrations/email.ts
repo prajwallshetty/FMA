@@ -1,23 +1,46 @@
 import "server-only";
-import { env, hasEnv, requireEnv } from "@/lib/env";
+import { appUrl, env, hasEnv, requireEnv, sandboxAllowed } from "@/lib/env";
+import { getSettings } from "@/lib/settings";
+import { emailHtml } from "./email-html";
 import { fetchWithRetry, ProviderError } from "./http";
 import { sandboxRecord } from "./sandbox";
 
-export type EmailMessage = { to: string; subject: string; text: string };
+export type EmailMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  /** Sending twice with the same key delivers once, where the provider supports it. */
+  idempotencyKey?: string;
+};
+/** `id` is the provider's own name for the message, used to match delivery reports. */
+export type EmailResult = { id?: string };
 
 export interface EmailProvider {
   key: "resend" | "microsoft365" | "sandbox";
-  send(message: EmailMessage): Promise<void>;
+  send(message: EmailMessage): Promise<EmailResult>;
+}
+
+async function html({ subject, text }: EmailMessage) {
+  const { organizationName, privacyNotice, imprint } = await getSettings();
+  const links = [...(privacyNotice ? [{ label: "Privacy notice", href: `${appUrl()}/privacy` }] : []), ...(imprint ? [{ label: "Imprint", href: `${appUrl()}/imprint` }] : [])];
+  return emailHtml({ subject, text, organization: organizationName, links });
 }
 
 const resend: EmailProvider = {
   key: "resend",
-  async send({ to, subject, text }) {
-    await fetchWithRetry("resend", "https://api.resend.com/emails", {
+  async send(message) {
+    const { to, subject, text, idempotencyKey } = message;
+    const response = await fetchWithRetry("resend", "https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${requireEnv("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: requireEnv("EMAIL_FROM"), to, subject, text }),
+      headers: {
+        Authorization: `Bearer ${requireEnv("RESEND_API_KEY")}`,
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
+      body: JSON.stringify({ from: requireEnv("EMAIL_FROM"), to, subject, text, html: await html(message) }),
     });
+    const json = (await response.json().catch(() => ({}))) as { id?: string };
+    return { id: json.id };
   },
 };
 
@@ -42,7 +65,8 @@ async function graphToken() {
 
 const microsoft365: EmailProvider = {
   key: "microsoft365",
-  async send({ to, subject, text }) {
+  async send(message) {
+    const { to, subject } = message;
     const sender = encodeURIComponent(requireEnv("MS365_SENDER"));
     await fetchWithRetry("microsoft365", `https://graph.microsoft.com/v1.0/users/${sender}/sendMail`, {
       method: "POST",
@@ -50,18 +74,22 @@ const microsoft365: EmailProvider = {
       body: JSON.stringify({
         message: {
           subject,
-          body: { contentType: "Text", content: text },
+          body: { contentType: "HTML", content: await html(message) },
           toRecipients: [{ emailAddress: { address: to } }],
         },
       }),
     });
+    return {};
   },
 };
 
 const sandbox: EmailProvider = {
   key: "sandbox",
-  async send(message) {
-    await sandboxRecord("email", message);
+  async send({ to, subject, text }) {
+    // Never pretend in production: a message that was not sent must count as failed.
+    if (!sandboxAllowed()) throw new ProviderError("email", "no email provider is configured");
+    await sandboxRecord("email", { to, subject, text });
+    return {};
   },
 };
 
