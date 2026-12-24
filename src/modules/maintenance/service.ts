@@ -3,7 +3,7 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { titleCase } from "@/lib/format";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { maintenanceScope } from "@/lib/permissions/scope";
@@ -67,7 +67,8 @@ export async function getMaintenance(actor: Actor, id: string) {
   return request;
 }
 
-export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
+/** `link` runs in the same transaction, for a record that must point at the new request. */
+export async function createMaintenance(actor: Actor, input: MaintenanceInput, link?: (tx: Prisma.TransactionClient, id: string) => Promise<void>) {
   assertCan(actor, "maintenance.create");
   if (!input.propertyId) throw new DomainError("Choose a property.", { propertyId: "Choose a property." });
   await assertPropertyAccess(actor, input.propertyId);
@@ -75,19 +76,25 @@ export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
   if (roomId && !(await db.room.findFirst({ where: { id: roomId, propertyId: input.propertyId } }))) {
     throw new DomainError("That room is not in this property.", { roomId: "Choose a room in this property." });
   }
-  const request = await db.maintenanceRequest.create({
-    data: {
-      propertyId: input.propertyId,
-      roomId,
-      reportedById: actor.userId,
-      category: input.category,
-      priority: input.priority ?? MaintenancePriority.MEDIUM,
-      title: input.title,
-      description: input.description,
-      events: { create: { actorId: actor.userId, type: "STATUS_CHANGE", message: "Request reported" } },
-    },
+  const propertyId = input.propertyId;
+  const request = await db.$transaction(async (tx) => {
+    const created = await tx.maintenanceRequest.create({
+      data: {
+        propertyId,
+        roomId,
+        reportedById: actor.userId,
+        category: input.category,
+        priority: input.priority ?? MaintenancePriority.MEDIUM,
+        title: input.title,
+        description: input.description,
+        events: { create: { actorId: actor.userId, type: "STATUS_CHANGE", message: "Request reported" } },
+      },
+    });
+    await link?.(tx, created.id);
+    await audit(actor, { action: "maintenance.created", entityType: "MaintenanceRequest", entityId: created.id }, tx);
+    await recordEvent("maintenance.created", created.id, tx);
+    return created;
   });
-  await audit(actor, { action: "maintenance.created", entityType: "MaintenanceRequest", entityId: request.id });
   await notifyManagers(input.propertyId, {
     type: "maintenance.created",
     title: "New maintenance request",
@@ -95,6 +102,7 @@ export async function createMaintenance(actor: Actor, input: MaintenanceInput) {
     link: `/bo/maintenance/${request.id}`,
     dedupeKey: `maintenance:${request.id}`,
   });
+  await processEventsSoon();
   return request;
 }
 
@@ -141,6 +149,8 @@ export async function createStudentPortalMaintenance(
     link: `/bo/maintenance/${request.id}`,
     dedupeKey: `maintenance:${request.id}`,
   });
+  await recordEvent("maintenance.created", request.id);
+  await processEventsSoon();
   return request;
 }
 
@@ -204,7 +214,10 @@ export async function updateMaintenanceStatus(actor: Actor, id: string, status: 
   const event = await db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "STATUS_CHANGE", message: `Status changed to ${titleCase(status)}` } });
   await audit(actor, { action: "maintenance.status_changed", entityType: "MaintenanceRequest", entityId: id, metadata: { status } });
   await tellStudent(request, status, `maintenance-status:${event.id}`);
-  if (status === "RESOLVED") await emitEvent("maintenance.resolved", { requestId: id });
+  if (status === "RESOLVED") {
+    await recordEvent("maintenance.resolved", id, db, { key: event.id });
+    await processEventsSoon();
+  }
 }
 
 export async function setMaintenancePriority(actor: Actor, id: string, priority: MaintenancePriority) {
@@ -213,6 +226,7 @@ export async function setMaintenancePriority(actor: Actor, id: string, priority:
     db.maintenanceRequest.update({ where: { id }, data: { priority } }),
     db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "NOTE", message: `Priority set to ${titleCase(priority)}`, isInternal: true } }),
   ]);
+  await audit(actor, { action: "maintenance.priority_changed", entityType: "MaintenanceRequest", entityId: id, metadata: { priority } });
 }
 
 export async function assignTechnician(actor: Actor, id: string, input: { technicianName: string; technicianPhone?: string }) {
@@ -232,6 +246,7 @@ export async function assignTechnician(actor: Actor, id: string, input: { techni
 export async function addMaintenanceNote(actor: Actor, id: string, message: string, isInternal: boolean) {
   await managed(actor, id);
   await db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "NOTE", message, isInternal } });
+  await audit(actor, { action: "maintenance.note_added", entityType: "MaintenanceRequest", entityId: id, metadata: { internal: isInternal } });
 }
 
 export async function addMaintenancePhoto(actor: Actor, id: string, stage: MaintenancePhotoStage, storageKey: string) {
@@ -241,4 +256,5 @@ export async function addMaintenancePhoto(actor: Actor, id: string, stage: Maint
     db.maintenancePhoto.create({ data: { requestId: id, stage, storageKey } }),
     db.maintenanceEvent.create({ data: { requestId: id, actorId: actor.userId, type: "PHOTO", message: `${titleCase(stage)} photo added` } }),
   ]);
+  await audit(actor, { action: "maintenance.photo_added", entityType: "MaintenanceRequest", entityId: id, metadata: { stage } });
 }

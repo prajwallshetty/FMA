@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { redirectTo } from "@/lib/route";
 import { requireStudentPortal } from "@/modules/access/service";
 import { portalPhotoUrl } from "@/modules/documents/service";
 
@@ -8,7 +9,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!portal) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const url = await portalPhotoUrl({ studentId: portal.student.id }, kind, id);
-    return NextResponse.redirect(new URL(url, request.url), 302);
+    return redirectTo(url);
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

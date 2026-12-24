@@ -30,7 +30,7 @@ export default async function ContractsPage({ params, searchParams }: AreaProps)
           emptyTitle="No agreements yet"
           emptyDescription="Agreements are created on room allocation or from Documents & E-Sign."
           columns={[
-            { key: "ref", label: "Reference", render: (c) => <Link href={`${base}/contracts/${c.id}`} className="font-medium text-[#10102F] hover:text-brand hover:underline">{c.reference ?? c.agreement?.reference ?? c.id.slice(-8)}</Link> },
+            { key: "ref", label: "Reference", render: (c) => <Link href={`${base}/contracts/${c.id}`} className="font-medium text-primary hover:text-brand-ink hover:underline">{c.reference ?? c.agreement?.reference ?? c.id.slice(-8)}</Link> },
             { key: "title", label: "Agreement", hideOnMobile: true, render: (c) => `${c.title} (${titleCase(c.type)})` },
             { key: "recipient", label: "Recipient", render: (c) => c.student?.name ?? c.landlord?.contactName ?? "—" },
             { key: "property", label: "Property", hideOnMobile: true, render: (c) => c.agreement?.property.name ?? c.property?.name ?? "—" },

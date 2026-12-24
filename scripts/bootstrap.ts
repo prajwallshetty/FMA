@@ -30,7 +30,6 @@ async function main() {
       });
       const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
       console.log(`Created admin ${email}. Open this link once, within 24 hours, to choose the password:\n${base}/invite?token=${token}`);
-      if (!process.env.ADMIN_ACCESS_CODE_HASH) console.log("Note: the admin can only sign in where ADMIN_ACCESS_CODE_HASH is set (npm run admin:code).");
       console.log("Bootstrap complete.");
       return prisma.$disconnect();
     }
@@ -47,7 +46,6 @@ async function main() {
       },
     });
     console.log(`Created admin ${email}.`);
-    if (!process.env.ADMIN_ACCESS_CODE_HASH) console.log("Note: the admin can only sign in where ADMIN_ACCESS_CODE_HASH is set (npm run admin:code).");
   } else {
     console.log("Users already exist; no admin was created.");
   }

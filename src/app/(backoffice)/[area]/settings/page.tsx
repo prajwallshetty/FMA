@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { ActionForm, Field } from "@/components/forms/form";
+import { ActionForm, CheckField, ConsentField, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
-import { backOffice } from "@/lib/backoffice";
+import { adminPage } from "@/lib/backoffice";
 import { getSettings } from "@/lib/settings";
+import { updateLegalTexts, updateRetention } from "@/modules/privacy/actions";
 import { updateApplicationFormConfig, updateSettings } from "@/modules/users/actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({ params }: { params: Promise<{ area: string }> }) {
-  await backOffice(params);
+  await adminPage(params);
   const s = await getSettings();
   return (
     <>
@@ -28,6 +29,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
             <Field name="accessLinkExpiryDays" label="Student & Landlord link valid (days)" type="number" min={1} defaultValue={s.accessLinkExpiryDays} required />
             <Field name="reminderDays" label="Overdue reminders (days after due)" defaultValue={s.reminderDays.join(", ")} required />
             <Field name="cleaningChecklist" label="Default cleaning checklist" rows={5} defaultValue={s.cleaningChecklist.join("\n")} required hint="One item per line." className="sm:col-span-2" />
+            <div className="sm:col-span-2"><CheckField name="landlordCountersigns" label="Landlords sign tenancy agreements too" hint="On: a stay starts once both the student and the property's landlord have signed. Off: the student's signature is enough. Applies to agreements sent from now on." defaultChecked={s.landlordCountersigns} /></div>
+            <div className="sm:col-span-2"><CheckField name="onlinePayments" label="Students can pay by card" hint="Adds “Pay by card” to the student portal. It needs a connected Stripe account; live cards also need the account owner’s approval on the server." defaultChecked={s.onlinePayments} /></div>
             <Field name="agreementTerms" label="Student accommodation agreement terms" rows={7} defaultValue={s.agreementTerms} required className="sm:col-span-2" />
             <Field name="landlordAgreementTerms" label="Landlord management agreement terms" rows={6} defaultValue={s.landlordAgreementTerms} required className="sm:col-span-2" />
           </ActionForm>
@@ -53,12 +56,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
                     const locked = f.key === "name" || f.key === "email";
                     return (
                       <tr key={f.key} className="border-b border-border last:border-0">
-                        <td className="px-3 py-2 font-medium text-[#10102F]">{f.label} {locked && <span className="text-xs text-muted-foreground">(Always required)</span>}</td>
+                        <td className="px-3 py-2 font-medium text-primary">{f.label} {locked && <span className="text-xs text-muted-foreground">(Always required)</span>}</td>
                         <td className="px-3 py-2 text-center">
-                          <input type="checkbox" name="enabled[]" value={f.key} defaultChecked={f.enabled} disabled={locked} />
+                          <input type="checkbox" name="enabled[]" value={f.key} aria-label={`${f.label}: visible on the form`} className="size-5 accent-[var(--brand-ink)]" defaultChecked={f.enabled} disabled={locked} />
                         </td>
                         <td className="px-3 py-2 text-center">
-                          <input type="checkbox" name="required[]" value={f.key} defaultChecked={f.required} disabled={locked} />
+                          <input type="checkbox" name="required[]" value={f.key} aria-label={`${f.label}: required`} className="size-5 accent-[var(--brand-ink)]" defaultChecked={f.required} disabled={locked} />
                         </td>
                       </tr>
                     );
@@ -66,6 +69,23 @@ export default async function SettingsPage({ params }: { params: Promise<{ area:
                 </tbody>
               </table>
             </div>
+          </ActionForm>
+        </Panel>
+
+        <Panel title="How long personal data is kept" description="In months. 0 keeps it until someone erases it by hand. Agree on these periods with your lawyer first: erasing cannot be undone. Invoices, payments and signed agreements always stay." className="max-w-4xl">
+          <ActionForm action={updateRetention} submit="Save periods" className="sm:grid-cols-2">
+            <Field name="retentionApplicantMonths" label="Applicants who never moved in" type="number" min={0} max={120} defaultValue={s.retentionApplicantMonths} required hint="Counted from the last change to a rejected or cancelled application." />
+            <Field name="retentionFormerMonths" label="Former residents" type="number" min={0} max={120} defaultValue={s.retentionFormerMonths} required hint="Counted from the end of the last stay. Unpaid rent or an open deposit keeps the record." />
+            <Field name="retentionMessageMonths" label="Text of messages and notifications" type="number" min={0} max={120} defaultValue={s.retentionMessageMonths} required />
+            <Field name="retentionIpMonths" label="Internet addresses in the audit log" type="number" min={0} max={120} defaultValue={s.retentionIpMonths} required />
+            <div className="sm:col-span-2"><ConsentField name="confirmed" label="I know that data which is already older than this will be erased, starting tonight." /></div>
+          </ActionForm>
+        </Panel>
+
+        <Panel title="Legal texts" description="Shown at /privacy and /imprint, and linked from the application form, the sign-in page and the personal pages. Empty texts are not linked. Both are required by law in Germany; have your lawyer write them." className="max-w-4xl">
+          <ActionForm action={updateLegalTexts} submit="Save texts">
+            <Field name="privacyNotice" label="Privacy notice" rows={10} defaultValue={s.privacyNotice} />
+            <Field name="imprint" label="Imprint" rows={6} defaultValue={s.imprint} />
           </ActionForm>
         </Panel>
       </div>

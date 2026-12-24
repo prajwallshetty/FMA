@@ -25,13 +25,14 @@ export default async function AllocationPage({ params }: RecordProps) {
         actions={
           <>
             <StatusBadge status={a.status} />
-            <LinkButton variant="outline" href={`${base}/check-in-out`}>Check-in / Check-out</LinkButton>
+            {!a.checkIn && ["RESERVED", "ACTIVE"].includes(a.status) && <LinkButton variant="outline" href={`${base}/check-in-out?tab=checkin&stay=${a.id}`}>Check in</LinkButton>}
+            {!a.checkOut && a.status === "ACTIVE" && <LinkButton variant="outline" href={`${base}/check-in-out?tab=checkout&stay=${a.id}`}>Check out</LinkButton>}
           </>
         }
       />
       <div className="grid max-w-3xl gap-4">
         <Panel title="Allocation">
-          <Facts items={[["Bed", a.bed.label], ["Start", formatDate(a.startDate)], ["End", formatDate(a.endDate)], ["Student", <Link key="s" href={`${base}/students/${a.studentId}`} className="text-brand hover:underline">Open profile & link</Link>]]} />
+          <Facts items={[["Bed", a.bed.label], ["Start", formatDate(a.startDate)], ["End", formatDate(a.endDate)], ["Student", <Link key="s" href={`${base}/students/${a.studentId}`} className="text-brand-ink hover:underline">Open profile & link</Link>]]} />
         </Panel>
         {a.agreement && (
           <Panel title="Rental agreement & deposit">
@@ -42,7 +43,7 @@ export default async function AllocationPage({ params }: RecordProps) {
                 ["Deposit", formatMoney(a.agreement.depositAmount, a.agreement.currency)],
                 ["Deposit status", a.agreement.deposit ? <StatusBadge key="d" status={a.agreement.deposit.status} /> : "None"],
                 ["Agreement status", <StatusBadge key="a" status={a.agreement.status} />],
-                ["Contract", contract ? <Link key="c" href={`${base}/contracts/${contract.id}`} className="text-brand hover:underline">Open contract & e-sign</Link> : null],
+                ["Contract", contract ? <Link key="c" href={`${base}/contracts/${contract.id}`} className="text-brand-ink hover:underline">Open contract & e-sign</Link> : null],
               ]}
             />
           </Panel>

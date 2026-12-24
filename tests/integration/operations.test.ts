@@ -92,10 +92,10 @@ describe("cleaning workflow (student-assigned)", () => {
       nextDueAt: new Date(Date.now() - 60_000),
       checklist: ["Kitchen wiped"],
     });
-    const gen = await generateDueCleaningTasks();
-    expect(gen.created).toBe(1);
+    // Creating the schedule already made its turns; the nightly job must not repeat them.
+    expect((await generateDueCleaningTasks()).created).toBe(0);
 
-    const generatedTask = await db.cleaningTask.findFirstOrThrow({ where: { scheduleId: sched.id } });
+    const generatedTask = await db.cleaningTask.findFirstOrThrow({ where: { scheduleId: sched.id }, orderBy: { scheduledFor: "asc" } });
     await verifyCleaningTask(w.managerA, generatedTask.id, "MISSED", "Trash overflowing");
     const missed = await getCleaningTask(w.managerA, generatedTask.id);
     expect(missed.status).toBe("MISSED");
@@ -169,15 +169,15 @@ describe("notifications", () => {
 
   it("deduplicates and honours WhatsApp opt-in for students", async () => {
     const student = await makeStudent("notice-student");
-    await db.student.update({ where: { id: student.id }, data: { phone: "+491510000", whatsappOptIn: false } });
+    await db.student.update({ where: { id: student.id }, data: { phone: "+4915155500000", whatsappOptIn: false } });
     const notice = { studentId: student.id, type: "t", title: "T", body: "B", dedupeKey: "k1" };
     await notify(notice);
     await notify(notice);
     expect(await db.notification.count()).toBe(2);
     await db.student.update({ where: { id: student.id }, data: { whatsappOptIn: true } });
     await notify({ ...notice, dedupeKey: "k2" });
-    expect(await db.notification.count({ where: { channel: "WHATSAPP" } })).toBe(1);
-    expect(await db.notification.count({ where: { status: "SENT" } })).toBe(5);
+    expect(await db.messageLog.count({ where: { studentId: student.id } })).toBe(1);
+    expect(await db.notification.count({ where: { status: "SENT" } })).toBe(4);
   });
 
   it("never delivers one email twice when runs overlap", async () => {

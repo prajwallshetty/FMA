@@ -1,27 +1,16 @@
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/database/client";
 import { addDays, addMonths, startOfMonth, todayIn } from "@/lib/format";
 import { allocateRoom, endAllocation } from "@/modules/allocations/service";
-import { generateAccessLink, sendPortalVerificationCode } from "@/modules/access/service";
-import { cancelContract, expireContracts, portalSignContract, reissueContract, sendContract } from "@/modules/contracts/service";
+import { cancelContract, expireContracts, reissueContract, sendContract } from "@/modules/contracts/service";
 import { generateInvoices, processOverdue, recordDepositPayment, recordManualPayment, refundPayment, sendReminders, settleDeposit, syncAccounting } from "@/modules/rent/service";
 import { runDailyJobs } from "@/modules/jobs/service";
-import { approvedApplication, makeWorld, resetDatabase, term } from "../helpers";
+import { approvedApplication, makeWorld, resetDatabase, signAs, term } from "../helpers";
 
 type World = Awaited<ReturnType<typeof makeWorld>>;
 const today = () => todayIn("Europe/Berlin");
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
-
-function lastOtpCode(email: string) {
-  const lines = readFileSync(MAIL, "utf8")
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as { to: string; text: string })
-    .filter((m) => m.to === email);
-  return lines.at(-1)?.text.match(/\b(\d{6})\b/)?.[1] as string;
-}
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 
 async function signedTenancy(w: World) {
   const application = await approvedApplication(w.studentA.id, w.propertyA.id);
@@ -36,23 +25,8 @@ async function signedTenancy(w: World) {
   const contract = await db.contract.findFirstOrThrow({ where: { agreement: { allocationId: allocation.id } } });
   await sendContract(w.managerA, contract.id);
 
-  const link = await generateAccessLink(w.managerA, { subjectType: "STUDENT", subjectId: w.studentA.id, sendEmail: false });
-  const rawToken = link.path.split("/").pop()!;
-  await sendPortalVerificationCode(rawToken, "STUDENT", `SIGN_${contract.id}`, "1.1.1.1");
-  const code = lastOtpCode(w.studentA.email);
-
-  await portalSignContract({
-    contractId: contract.id,
-    accessTokenId: link.id,
-    signerType: "STUDENT",
-    subjectId: w.studentA.id,
-    signerName: w.studentA.name,
-    signerEmail: w.studentA.email,
-    signatureText: w.studentA.name,
-    verificationCode: code,
-    ipAddress: "1.1.1.1",
-    userAgent: "vitest",
-  });
+  await signAs(w.managerA, "STUDENT", w.studentA, contract.id);
+  await signAs(w.managerA, "LANDLORD", { ...w.landlordA, name: w.landlordA.contactName }, contract.id);
 
   return { allocation, contract };
 }
@@ -70,10 +44,10 @@ describe("internal e-signature contract signing", () => {
     expect((await db.contract.findUniqueOrThrow({ where: { id: contract.id } })).status).toBe("SIGNED");
     expect((await db.roomAllocation.findUniqueOrThrow({ where: { id: allocation.id } })).status).toBe("ACTIVE");
     expect((await db.student.findUniqueOrThrow({ where: { id: w.studentA.id } })).status).toBe("ACTIVE");
-    expect(await db.signature.count({ where: { contractId: contract.id, status: "SIGNED" } })).toBe(1);
+    expect(await db.signature.count({ where: { contractId: contract.id, status: "SIGNED" } })).toBe(2);
 
     const document = await db.document.findFirstOrThrow({ where: { contractId: contract.id }, include: { versions: true } });
-    expect(document.currentVersion).toBe(2);
+    expect(document.currentVersion).toBe(3);
     expect(document.versions.some((v) => v.storageKey.includes("/signed-"))).toBe(true);
     expect(await db.rentSchedule.count()).toBe(1);
     expect(await db.invoice.count()).toBeGreaterThanOrEqual(1);

@@ -3,7 +3,7 @@ import { ActionButton, ActionForm, Field } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
 import { DataTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { backOffice, type AreaProps } from "@/lib/backoffice";
+import { adminPage, type AreaProps } from "@/lib/backoffice";
 import { formatDate, titleCase } from "@/lib/format";
 import { parseList } from "@/lib/list";
 import { propertyOptions } from "@/modules/properties/service";
@@ -15,7 +15,7 @@ import { RoleName } from "@/generated/prisma/enums";
 export const metadata: Metadata = { title: "Users" };
 
 export default async function UsersPage({ params, searchParams }: AreaProps) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   const list = parseList(await searchParams, { sortable: ["name", "email", "createdAt"], defaultSort: "createdAt" });
   const [{ rows, total }, properties] = await Promise.all([listUsers(actor, list), propertyOptions(actor)]);
   const roles = enumOptions(RoleName, titleCase);
@@ -40,7 +40,7 @@ export default async function UsersPage({ params, searchParams }: AreaProps) {
           searchPlaceholder="Search users"
           filters={[{ name: "role", label: "Role", options: roles }]}
           columns={[
-            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-[#10102F]">{u.name}</span> },
+            { key: "name", label: "Name", sortKey: "name", render: (u) => <span className="font-medium text-primary">{u.name}</span> },
             { key: "email", label: "Email", sortKey: "email", hideOnMobile: true, render: (u) => u.email },
             { key: "role", label: "Role", render: (u) => titleCase(u.roles[0]?.role.name ?? "") },
             {
@@ -59,8 +59,8 @@ export default async function UsersPage({ params, searchParams }: AreaProps) {
               align: "right",
               render: (u) => u.id !== actor.userId && (
                 <details className="relative">
-                  <summary className="cursor-pointer text-xs text-brand">Manage</summary>
-                  <div className="absolute right-0 z-10 mt-1 grid w-72 gap-3 rounded-md border border-border bg-card p-3 text-left shadow-md">
+                  <summary className="cursor-pointer text-xs text-brand-ink">Manage</summary>
+                  <div className="mt-2 ml-auto grid w-72 max-w-full whitespace-normal gap-3 rounded-md border border-border bg-card p-3 text-left shadow-md">
                     <ActionForm action={setRole} submit="Change role">
                       <input type="hidden" name="id" value={u.id} />
                       <Field name="role" label="Role" options={roles} defaultValue={u.roles[0]?.role.name} />

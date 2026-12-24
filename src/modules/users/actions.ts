@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { action } from "@/lib/forms/action";
-import { email, id, integer, optionalText, stringList, text } from "@/lib/forms/fields";
+import { checkbox, email, id, integer, optionalText, stringList, text } from "@/lib/forms/fields";
 import { DEFAULT_APPLICATION_FIELDS, getSettings, saveSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
 import { RoleName } from "@/generated/prisma/enums";
@@ -54,6 +54,8 @@ export const updateSettings = action(
       rentDueDay: integer(1, 28),
       invoiceLeadDays: integer(0, 28),
       contractExpiryDays: integer(1, 90),
+      landlordCountersigns: checkbox,
+      onlinePayments: checkbox,
       invitationExpiryDays: integer(1, 30),
       accessLinkExpiryDays: integer(1, 365),
       reminderDays: text(60).transform((v, ctx) => {

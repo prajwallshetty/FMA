@@ -41,6 +41,8 @@ export const SETTING_DEFAULTS = {
   rentDueDay: 1,
   invoiceLeadDays: 7,
   contractExpiryDays: 14,
+  // Tenancy agreements start only once the property's landlord has signed too.
+  landlordCountersigns: true as boolean,
   invitationExpiryDays: 7,
   accessLinkExpiryDays: 90,
   reminderDays: [1, 7, 14] as number[],
@@ -50,6 +52,16 @@ export const SETTING_DEFAULTS = {
   landlordAgreementTerms:
     "FIND ME ACCOMMODATION – LANDLORD MANAGEMENT AGREEMENT\n\n1. Find Me Accommodation acts as the appointed accommodation management agency for the listed properties.\n2. Agency collects student rent, manages room allocation, maintenance, and cleaning oversight.\n3. Landlord receives transparent occupancy, maintenance, and financial summaries via their secure portal link.",
   applicationFields: DEFAULT_APPLICATION_FIELDS,
+  // Students may pay by card in their portal. Off until an admin decides to offer it.
+  onlinePayments: false as boolean,
+  // Months. 0 keeps the data. See modules/privacy/retention.ts.
+  retentionApplicantMonths: 0,
+  retentionFormerMonths: 0,
+  retentionMessageMonths: 0,
+  retentionIpMonths: 0,
+  // Shown to the public at /privacy and /imprint once they are filled in.
+  privacyNotice: "",
+  imprint: "",
 };
 
 export type Settings = typeof SETTING_DEFAULTS;

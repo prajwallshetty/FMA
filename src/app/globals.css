@@ -7,18 +7,23 @@
 @theme inline {
   --color-background: var(--background);
   --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-foreground: var(--brand-foreground);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-success-solid: var(--success-solid);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-warning-solid: var(--warning-solid);
   --color-danger-soft: var(--danger-soft);
   --color-info-soft: var(--info-soft);
   --color-neutral-soft: var(--neutral-soft);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-public-sans);
   --font-mono: ui-monospace, monospace;
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-jakarta), var(--font-public-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,59 +53,69 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-sm: calc(var(--radius) * 0.55);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.75);
   --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-4xl: calc(var(--radius) * 2.8);
 }
 
+/*
+ * Find Me Accommodation brand identity.
+ * Coral red carries action: primary buttons, active navigation, charts, key
+ * figures. Deep navy carries structure: headings, the sidebar, important text.
+ * Two coral ramps exist on purpose — `brand` is the brand coral used for fills
+ * and large shapes, `brand-ink` / `brand-strong` are darkened so coral text and
+ * white-on-coral labels clear WCAG AA.
+ */
 :root {
-  /* Find Me Accommodation brand palette:
-     Primary coral red #FF454B, Deep navy #10102F, Background #FFF9F9,
-     Card background #FFFFFF, Light coral #FFE7E8. */
   --background: #fff9f9;
   --foreground: #10102f;
   --card: #ffffff;
   --card-foreground: #10102f;
   --popover: #ffffff;
   --popover-foreground: #10102f;
-  --primary: #ff454b;
+  --primary: #10102f;
   --primary-foreground: #ffffff;
   --secondary: #ffe7e8;
-  --secondary-foreground: #10102f;
-  --muted: #fdf2f2;
-  --muted-foreground: #5a5a78;
+  --secondary-foreground: #b81e25;
+  --muted: #f5f1f2;
+  --muted-foreground: #62626f;
   --accent: #ffe7e8;
   --accent-foreground: #10102f;
-  --destructive: #d92d20;
-  --border: #f2dfe0;
-  --input: #e6cfd0;
+  --destructive: #b91f26;
+  --border: #f0e6e7;
+  --input: #e3d6d8;
   --ring: #ff454b;
   --brand: #ff454b;
+  --brand-ink: #c4232a;
+  --brand-strong: #e7262d;
   --brand-soft: #ffe7e8;
-  --success: #16794c;
-  --success-soft: #e6f6ed;
-  --warning: #9a5b00;
-  --warning-soft: #fef2da;
+  --brand-foreground: #ffffff;
+  --success: #166c45;
+  --success-soft: #e6f6ee;
+  --success-solid: #35a66b;
+  --warning: #96600a;
+  --warning-soft: #fdf1de;
+  --warning-solid: #f2a93b;
   --danger-soft: #ffe7e8;
-  --info-soft: #eeeef8;
-  --neutral-soft: #f4f2f4;
+  --info-soft: #e9e9f5;
+  --neutral-soft: #f1eef0;
   --chart-1: #ff454b;
   --chart-2: #10102f;
-  --chart-3: #16794c;
-  --chart-4: #d97706;
-  --chart-5: #f97377;
+  --chart-3: #ff9499;
+  --chart-4: #35a66b;
+  --chart-5: #f2a93b;
   --radius: 0.75rem;
   --sidebar: #10102f;
-  --sidebar-foreground: #d3d3e6;
-  --sidebar-primary: #ff454b;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1d1d48;
+  --sidebar-foreground: #a8a8be;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #10102f;
+  --sidebar-accent: #1d1d45;
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #232352;
+  --sidebar-border: #23234d;
   --sidebar-ring: #ff454b;
 }
 
@@ -114,11 +129,98 @@
   html {
     @apply font-sans;
   }
-  h1, h2, h3, h4 {
-    color: #10102f;
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
+  /* Bottom navigation and sticky bars sit above the home indicator. */
+  body {
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Inline disclosures are styled as buttons or links, so the browser's default
+   triangle only adds noise. */
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Soft elevation used by every surface. Two layers: a hairline that defines the
+   edge, and a wide, very light drop that lifts the card off the warm page. */
+@utility shadow-card {
+  box-shadow:
+    0 1px 2px rgba(16, 16, 47, 0.04),
+    0 12px 32px -20px rgba(16, 16, 47, 0.22);
+}
+
+@utility shadow-raised {
+  box-shadow:
+    0 2px 6px rgba(16, 16, 47, 0.06),
+    0 18px 44px -24px rgba(16, 16, 47, 0.3);
+}
+
+@utility shadow-coral {
+  box-shadow: 0 14px 34px -18px rgba(255, 69, 75, 0.65);
+}
+
+/* Coral gradient highlight. The darker end keeps white labels at AA contrast. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, #f0393f 0%, #dc2a31 50%, #cf2229 100%);
+}
+
+@utility bg-brand-gradient-soft {
+  background-image: linear-gradient(135deg, #fff2f2 0%, #ffe7e8 100%);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: var(--safe-bottom, 0px);
+}
+
+/* Skeletons shimmer rather than blink: calmer on content-dense screens. */
+@keyframes fma-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: fma-shimmer 1.6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton, ActionForm, Field } from "@/components/forms/form";
-import { EmptyState, Facts, Kpi, KpiGrid, LinkButton, PageHeader, Panel } from "@/components/layout/page";
+import { EmptyState, Facts, Kpi, KpiGrid, LinkButton, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { PropertyMap } from "@/components/layout/shared-lists";
 import { enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
-import { formatMoney, moneyInput, titleCase } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, moneyInput, titleCase } from "@/lib/format";
 import { load } from "@/lib/load";
 import { archiveProperty, archiveRoom, createRoom, removePropertyImage, restoreProperty, setBedStatus, setRoomStatus, updateRoom, uploadPropertyImage } from "@/modules/properties/actions";
-import { effectiveRoomStatus, getProperty } from "@/modules/properties/service";
+import { effectiveRoomStatus, getProperty, propertyHistory, propertyStays } from "@/modules/properties/service";
 import { RoomStatus, RoomType } from "@/generated/prisma/enums";
 
 export const metadata: Metadata = { title: "Property" };
@@ -18,6 +18,7 @@ export default async function PropertyPage({ params }: RecordProps) {
   const { actor, base } = await backOffice(params);
   const { id } = await params;
   const p = await load(getProperty(actor, id));
+  const [stays, history] = await Promise.all([propertyStays(actor, id), propertyHistory(actor, id)]);
   const roomTypes = enumOptions(RoomType, titleCase);
   const roomStatuses = enumOptions(RoomStatus, titleCase);
 
@@ -29,6 +30,7 @@ export default async function PropertyPage({ params }: RecordProps) {
         crumbs={[{ label: "Properties", href: `${base}/properties` }, { label: p.name }]}
         actions={
           <>
+            <LinkButton variant="outline" href={`${base}/properties/${id}/operations`}>Operations</LinkButton>
             <LinkButton variant="outline" href={`${base}/properties/${id}/edit`}>Edit</LinkButton>
             {p.archivedAt ? <ActionButton action={restoreProperty} fields={{ id }} size="lg">Restore</ActionButton> : (
               <ActionButton action={archiveProperty} fields={{ id }} variant="destructive" size="lg" confirm={{ title: "Archive this property?", description: "It will be hidden from applications and lists. Properties with live allocations cannot be archived.", label: "Archive" }}>Archive</ActionButton>
@@ -47,7 +49,7 @@ export default async function PropertyPage({ params }: RecordProps) {
           <Facts
             items={[
               ["Type", titleCase(p.type)],
-              ["Landlord", <Link key="l" className="text-brand hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>],
+              ["Landlord", <Link key="l" className="text-brand-ink hover:underline" href={`${base}/landlords/${p.landlordId}`}>{p.landlord.companyName ?? p.landlord.contactName}</Link>],
               ["Public Availability", p.isListed ? "Listed on application form" : "Hidden"],
               ["Monthly rates", p.rent ? `${formatMoney(p.rent.min)} – ${formatMoney(p.rent.max)}` : null],
               ["Standard deposit", p.depositAmount ? formatMoney(p.depositAmount) : null],
@@ -69,7 +71,7 @@ export default async function PropertyPage({ params }: RecordProps) {
                 <li key={room.id} className="border-b border-border px-4 py-3 last:border-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-[#10102F]">Room {room.roomNumber} <span className="font-normal text-muted-foreground">· {titleCase(room.type)} · {formatMoney(room.monthlyRent)}/month</span></p>
+                      <p className="text-sm font-medium text-primary">Room {room.roomNumber} <span className="font-normal text-muted-foreground">· {titleCase(room.type)} · {formatMoney(room.monthlyRent)}/month</span></p>
                       <StatusBadge status={eff} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
@@ -77,8 +79,8 @@ export default async function PropertyPage({ params }: RecordProps) {
                         {room.status === "MAINTENANCE" ? "Mark Available" : "Maintenance"}
                       </ActionButton>
                       <details className="relative">
-                        <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand hover:bg-muted">Edit</summary>
-                        <div className="absolute right-0 z-10 mt-1 w-72 rounded-md border border-border bg-card p-3 shadow-md">
+                        <summary className="cursor-pointer rounded px-2 py-1 text-xs text-brand-ink hover:bg-muted">Edit</summary>
+                        <div className="mt-2 ml-auto w-72 max-w-full whitespace-normal rounded-md border border-border bg-card p-3 shadow-md">
                           <ActionForm action={updateRoom} submit="Save room">
                             <input type="hidden" name="id" value={room.id} />
                             <Field name="roomNumber" label="Room number" defaultValue={room.roomNumber} required />
@@ -101,8 +103,8 @@ export default async function PropertyPage({ params }: RecordProps) {
                         <div key={bed.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
                           <span className="font-medium">{bed.label}</span>
                           <StatusBadge
-                            status={bed.status === "OUT_OF_SERVICE" ? "OUT_OF_SERVICE" : held ? "OCCUPIED" : "AVAILABLE"}
-                            label={bed.status === "OUT_OF_SERVICE" ? "Out of service" : held ? `Occupied (${occ.student.name})` : "Available"}
+                            status={bed.status === "OUT_OF_SERVICE" ? "OUT_OF_SERVICE" : held ? (occ.status === "RESERVED" ? "RESERVED" : "OCCUPIED") : "AVAILABLE"}
+                            label={bed.status === "OUT_OF_SERVICE" ? "Out of service" : held ? `${occ.status === "RESERVED" ? "Reserved" : "Occupied"} (${occ.student.name})` : "Available"}
                           />
                           {!held && <ActionButton action={setBedStatus} fields={{ id: bed.id, status: bed.status === "IN_SERVICE" ? "OUT_OF_SERVICE" : "IN_SERVICE" }} size="sm" variant="ghost">{bed.status === "IN_SERVICE" ? "Disable" : "Enable"}</ActionButton>}
                         </div>
@@ -143,6 +145,26 @@ export default async function PropertyPage({ params }: RecordProps) {
             <Field name="file" label="Image" type="file" accept="image/png,image/jpeg,image/webp" required />
             <Field name="altText" label="Description" />
           </ActionForm>
+        </Panel>
+      </div>
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Stays" flush>
+          {stays.length === 0 ? <EmptyState title="No stays yet" /> : (
+            <ul>
+              {stays.map((a) => (
+                <li key={a.id}><ListRow href={`${base}/allocations/${a.id}`} title={a.student.name} meta={`Room ${a.bed.room.roomNumber}, ${a.bed.label} · ${formatDate(a.startDate)} – ${formatDate(a.endDate)}`} trailing={<StatusBadge status={a.status} />} /></li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="History of changes" flush>
+          {history.length === 0 ? <EmptyState title="No changes yet" /> : (
+            <ul>
+              {history.map((h) => (
+                <li key={h.id}><ListRow title={titleCase(h.action.replace(/[._]/g, " "))} meta={[h.detail, h.actorLabel, formatDateTime(h.at)].filter(Boolean).join(" · ")} /></li>
+              ))}
+            </ul>
+          )}
         </Panel>
       </div>
     </>

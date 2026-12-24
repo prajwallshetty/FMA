@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { clientIp } from "@/lib/auth/session";
 import { action, publicAction } from "@/lib/forms/action";
-import { email, id, optionalDate, optionalText, stringList, text } from "@/lib/forms/fields";
+import { checkbox, email, id, optionalDate, optionalText, stringList, text } from "@/lib/forms/fields";
 import { RoomType } from "@/generated/prisma/enums";
 import * as service from "./service";
 
@@ -66,6 +66,7 @@ const publicSchema = z.object({
   addressLine: optionalText(200),
   emergencyName: optionalText(120),
   emergencyPhone: optionalText(40),
+  whatsappOptIn: checkbox,
   propertyId: z.string().max(64).optional(),
   preferredLocation: optionalText(120),
   preferredRoom: z.enum(RoomType).optional(),

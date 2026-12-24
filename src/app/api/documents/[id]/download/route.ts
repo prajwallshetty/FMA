@@ -6,5 +6,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params;
   const version = Number(request.nextUrl.searchParams.get("version")) || undefined;
   const inline = request.nextUrl.searchParams.get("inline") === "1";
-  return authedRoute(async (actor) => redirectTo(request, await documentDownloadUrl(actor, id, { version, inline })));
+  return authedRoute(async (actor) => redirectTo(await documentDownloadUrl(actor, id, { version, inline })));
 }

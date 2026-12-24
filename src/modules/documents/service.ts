@@ -1,7 +1,7 @@
 import "server-only";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/database/client";
-import { DomainError, NotFoundError } from "@/lib/errors";
+import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { getStorage } from "@/lib/integrations/storage";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, type Actor } from "@/lib/permissions/actor";
@@ -70,9 +70,16 @@ async function accessible(actor: Actor, id: string) {
   return document;
 }
 
+/** A signed file is evidence. It stays as it was signed. */
+async function assertNotSigned(id: string) {
+  const signed = await db.signature.count({ where: { status: "SIGNED", contract: { documents: { some: { id } } } } });
+  if (signed > 0) throw new ConflictError("This document has been signed and can no longer be changed or deleted.");
+}
+
 export async function addDocumentVersion(actor: Actor, id: string, upload: Upload) {
   assertCan(actor, "documents.write");
   await accessible(actor, id);
+  await assertNotSigned(id);
   await db.$transaction(async (tx) => {
     const document = await tx.document.update({ where: { id }, data: { currentVersion: { increment: 1 } } });
     await tx.documentVersion.create({ data: { ...upload, documentId: id, version: document.currentVersion, uploadedById: actor.userId } });
@@ -83,6 +90,7 @@ export async function addDocumentVersion(actor: Actor, id: string, upload: Uploa
 export async function deleteDocument(actor: Actor, id: string) {
   assertCan(actor, "documents.write");
   await accessible(actor, id);
+  await assertNotSigned(id);
   await db.document.update({ where: { id }, data: { deletedAt: new Date() } });
   await audit(actor, { action: "document.deleted", entityType: "Document", entityId: id });
 }
@@ -124,7 +132,7 @@ export async function toggleTemplateActive(actor: Actor, id: string, isActive: b
 // ------------------------------------------------------------------ Photos (backoffice + portal)
 
 export async function photoUrl(actor: Actor, kind: string, id: string) {
-  const { cleaningScope, maintenanceScope } = await import("@/lib/permissions/scope");
+  const { cleaningScope, maintenanceScope, studentScope } = await import("@/lib/permissions/scope");
   let key: string | undefined;
   if (kind === "property") {
     const image = await db.propertyImage.findFirst({ where: { id, property: propertyScope(actor) } });
@@ -135,11 +143,17 @@ export async function photoUrl(actor: Actor, kind: string, id: string) {
   } else if (kind === "maintenance") {
     const photo = await db.maintenancePhoto.findFirst({ where: { id, request: maintenanceScope(actor) } });
     key = photo?.storageKey;
+  } else if (kind === "student") {
+    assertCan(actor, "students.read");
+    const student = await db.student.findFirst({ where: { AND: [{ id }, studentScope(actor)] }, select: { photoKey: true } });
+    key = student?.photoKey ?? undefined;
+  } else if (kind === "verification") {
+    key = await (await import("@/modules/verification/service")).evidenceKey(actor, id);
   } else if (kind === "inspection") {
     const photo = await db.inspectionPhoto.findFirst({
       where: {
         id,
-        OR: [{ checkIn: { property: propertyScope(actor) } }, { checkOut: { property: propertyScope(actor) } }],
+        OR: [{ checkIn: { property: propertyScope(actor) } }, { checkOut: { property: propertyScope(actor) } }, { roomInspection: { property: propertyScope(actor) } }],
       },
     });
     key = photo?.storageKey;
@@ -159,8 +173,11 @@ export async function portalDocumentDownloadUrl(
       : {
           id: documentId,
           deletedAt: null,
-          category: { in: LANDLORD_VISIBLE },
-          OR: [{ landlordId: scope.landlordId }, { property: { landlordId: scope.landlordId } }],
+          OR: [
+            { category: { in: LANDLORD_VISIBLE }, OR: [{ landlordId: scope.landlordId }, { property: { landlordId: scope.landlordId } }] },
+            // Agreements this landlord is asked to sign, or has signed.
+            { contract: { signatures: { some: { signerType: "LANDLORD", landlordId: scope.landlordId } } } },
+          ],
         };
   const doc = await db.document.findFirst({ where, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
   const version = doc?.versions[0];

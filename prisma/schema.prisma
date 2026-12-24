@@ -136,6 +136,7 @@ enum DepositStatus {
   PARTIALLY_REFUNDED
   REFUNDED
   FORFEITED
+  NOT_COLLECTED
 }
 
 enum InvoiceStatus {
@@ -261,6 +262,33 @@ enum NotificationStatus {
   SKIPPED
 }
 
+// SIMULATED means test mode: the message was recorded but never left the system.
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+  SIMULATED
+}
+
+enum ReminderKind {
+  RENT_BEFORE
+  RENT_DUE
+  RENT_OVERDUE
+  CLEANING_BEFORE
+  CLEANING_DUE
+  CLEANING_MISSED
+  HEATER
+  CHECKIN
+  CHECKOUT
+  AGREEMENT_SIGNING
+  AGREEMENT_EXPIRING
+  DOCUMENT_MISSING
+  CUSTOM
+}
+
 enum WebhookStatus {
   RECEIVED
   PROCESSED
@@ -314,6 +342,9 @@ model User {
   createdTemplates      DocumentTemplate[]
   conductedCheckIns     CheckIn[]
   conductedCheckOuts    CheckOut[]
+  studentNotes          StudentNote[]
+  createdInspections    RoomInspection[]          @relation("InspectionCreator")
+  completedInspections  RoomInspection[]          @relation("InspectionCompleter")
 
   @@index([isActive])
 }
@@ -373,16 +404,14 @@ model ManagerPermissions {
 }
 
 model Session {
-  id               String    @id @default(cuid())
-  userId           String
-  tokenHash        String    @unique
-  expiresAt        DateTime  @db.Timestamptz(3)
-  lastSeenAt       DateTime  @default(now()) @db.Timestamptz(3)
-  ipAddress        String?
-  userAgent        String?
-  accessVerifiedAt DateTime? @db.Timestamptz(3)
-  accessCodeKey    String?
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -483,6 +512,8 @@ model Student {
   email             String        @unique
   phone             String?
   whatsappOptIn     Boolean       @default(false)
+  // When consent was given. Cleared when the student opts out.
+  whatsappOptInAt   DateTime?     @db.Timestamptz(3)
   status            StudentStatus @default(REGISTERED)
   dateOfBirth       DateTime?     @db.Date
   nationality       String?
@@ -497,6 +528,12 @@ model Student {
   emergencyPhone    String?
   emergencyRelation String?
   notes             String?
+  // Storage key of the profile photo, served through /api/photos/student/<id>.
+  photoKey          String?
+  // Set when personal data was erased on request. Financial records stay.
+  erasedAt          DateTime?     @db.Timestamptz(3)
+  // Set while processing is restricted (GDPR Art. 18): no messages, automations or automatic erasure.
+  processingRestrictedAt DateTime?  @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -517,9 +554,25 @@ model Student {
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
   notifications     Notification[]
+  messages          MessageLog[]
+  staffNotes        StudentNote[]
 
   @@index([status])
   @@index([name])
+}
+
+// Internal staff notes. Students never see these.
+model StudentNote {
+  id        String   @id @default(cuid())
+  studentId String
+  authorId  String?
+  body      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author  User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, createdAt])
 }
 
 model Landlord {
@@ -540,6 +593,8 @@ model Landlord {
   paymentNotes      String?
   notes             String?
   archivedAt        DateTime? @db.Timestamptz(3)
+  // Set when personal data was erased on request. Agreements stay.
+  erasedAt          DateTime? @db.Timestamptz(3)
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -584,6 +639,8 @@ model Property {
   depositAmount Int          @default(0)
   amenities     String[]
   isListed      Boolean      @default(true)
+  // IANA zone for scheduling messages about this property. Empty = organization zone.
+  timeZone      String?
   archivedAt    DateTime?    @db.Timestamptz(3)
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
@@ -603,6 +660,7 @@ model Property {
   documents         Document[]
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
+  inspections       RoomInspection[]
 
   @@index([landlordId])
   @@index([archivedAt, isListed])
@@ -642,6 +700,7 @@ model Room {
   maintenance       MaintenanceRequest[]
   checkIns          CheckIn[]
   checkOuts         CheckOut[]
+  inspections       RoomInspection[]
 
   @@unique([propertyId, roomNumber])
   @@index([archivedAt])
@@ -815,8 +874,11 @@ model Signature {
   signatureText      String?
   signatureImageKey  String?
   verificationMethod String          @default("EMAIL_OTP")
+  viewedAt           DateTime?       @db.Timestamptz(3)
   verifiedAt         DateTime?       @db.Timestamptz(3)
   signedAt           DateTime?       @db.Timestamptz(3)
+  declinedAt         DateTime?       @db.Timestamptz(3)
+  declineReason      String?
   ipAddress          String?
   userAgent          String?
   documentSha256     String?
@@ -858,6 +920,7 @@ model Deposit {
   agreement RentalAgreement @relation(fields: [rentalAgreementId], references: [id], onDelete: Restrict)
   student   Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
   property  Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  transactions PaymentTransaction[]
 
   @@index([studentId, status])
   @@index([propertyId, status])
@@ -918,7 +981,9 @@ model Invoice {
 
 model PaymentTransaction {
   id             String              @id @default(cuid())
-  invoiceId      String
+  // Money for either an invoice or a deposit.
+  invoiceId      String?
+  depositId      String?
   provider       TransactionProvider
   type           TransactionType     @default(CHARGE)
   providerRef    String
@@ -930,12 +995,15 @@ model PaymentTransaction {
   createdAt      DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
 
-  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  deposit     Deposit? @relation(fields: [depositId], references: [id], onDelete: Restrict)
   initiatedBy User?    @relation(fields: [initiatedById], references: [id], onDelete: SetNull)
   payment     Payment?
 
   @@unique([provider, providerRef])
   @@index([invoiceId, status])
+  @@index([depositId, status])
+  @@index([status, createdAt])
 }
 
 model Payment {
@@ -948,6 +1016,7 @@ model Payment {
   method             PaymentMethod
   status             PaymentRecordStatus @default(COMPLETED)
   paidAt             DateTime            @db.Timestamptz(3)
+  refundedAmount     Int                 @default(0)
   refundedAt         DateTime?           @db.Timestamptz(3)
   receiptNumber      String              @unique
   reference          String?
@@ -978,6 +1047,8 @@ model CleaningSchedule {
   instructions String?
   frequency    CleaningFrequency @default(WEEKLY)
   nextDueAt    DateTime          @db.Timestamptz(3)
+  // The calendar day a monthly schedule aims for, so 31 January returns to the 31st after February.
+  dayOfMonth   Int?
   checklist    String[]
   isActive     Boolean           @default(true)
   createdById  String?
@@ -1025,6 +1096,8 @@ model CleaningTask {
   checklist  CleaningChecklist[]
   photos     CleaningPhoto[]
 
+  // One task per turn, however often the generator runs.
+  @@unique([scheduleId, scheduledFor])
   @@index([studentId, status])
   @@index([propertyId, status])
   @@index([scheduledFor])
@@ -1078,6 +1151,7 @@ model MaintenanceRequest {
   photos      MaintenancePhoto[]
   events      MaintenanceEvent[]
   documents   Document[]
+  inspection  RoomInspection?
 
   @@index([propertyId, status])
   @@index([studentId])
@@ -1159,27 +1233,27 @@ model CheckIn {
 }
 
 model CheckOut {
-  id                    String    @id @default(cuid())
-  allocationId          String    @unique
+  id                    String     @id @default(cuid())
+  allocationId          String     @unique
   studentId             String
   propertyId            String
   roomId                String
   bedId                 String
-  checkOutDate          DateTime  @db.Date
+  checkOutDate          DateTime   @db.Date
   roomInspection        String
-  inventoryVerification Json      @default("[]")
+  inventoryVerification Json       @default("[]")
   damages               String?
-  damageCost            Int       @default(0)
-  cleaningVerified      Boolean   @default(false)
+  damageCost            Int        @default(0)
+  cleaningVerified      Boolean    @default(false)
   cleaningNotes         String?
-  depositDeductions     Int       @default(0)
-  refundAmount          Int       @default(0)
+  depositDeductions     Int        @default(0)
+  refundAmount          Int        @default(0)
   settlementNotes       String?
   roomStatusAfter       RoomStatus @default(AVAILABLE)
-  completedAt           DateTime? @db.Timestamptz(3)
+  completedAt           DateTime?  @db.Timestamptz(3)
   conductedById         String?
-  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  createdAt             DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime   @updatedAt @db.Timestamptz(3)
 
   allocation  RoomAllocation    @relation(fields: [allocationId], references: [id], onDelete: Restrict)
   student     Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
@@ -1194,16 +1268,19 @@ model CheckOut {
 }
 
 model InspectionPhoto {
-  id         String   @id @default(cuid())
-  checkInId  String?
-  checkOutId String?
-  storageKey String
-  caption    String?
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  id               String   @id @default(cuid())
+  checkInId        String?
+  checkOutId       String?
+  roomInspectionId String?
+  storageKey       String
+  caption          String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
 
-  checkIn  CheckIn?  @relation(fields: [checkInId], references: [id], onDelete: Cascade)
-  checkOut CheckOut? @relation(fields: [checkOutId], references: [id], onDelete: Cascade)
+  checkIn        CheckIn?        @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+  checkOut       CheckOut?       @relation(fields: [checkOutId], references: [id], onDelete: Cascade)
+  roomInspection RoomInspection? @relation(fields: [roomInspectionId], references: [id], onDelete: Cascade)
 
+  @@index([roomInspectionId])
   @@index([checkInId])
   @@index([checkOutId])
 }
@@ -1280,6 +1357,9 @@ model Notification {
   lastError     String?
   readAt        DateTime?           @db.Timestamptz(3)
   sentAt        DateTime?           @db.Timestamptz(3)
+  /// The email provider's id, used to match its delivery reports.
+  providerMessageId String?
+  deliveredAt   DateTime?           @db.Timestamptz(3)
   createdAt     DateTime            @default(now()) @db.Timestamptz(3)
 
   user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1293,6 +1373,8 @@ model Notification {
   @@index([studentId, channel, readAt])
   @@index([landlordId, channel, readAt])
   @@index([status, nextAttemptAt])
+  @@index([dedupeKey])
+  @@index([providerMessageId])
 }
 
 model AuditLog {
@@ -1368,4 +1450,287 @@ model JobRun {
 
   @@unique([job, periodKey])
   @@index([startedAt])
+}
+
+// ---------------------------------------------------------------- Messaging
+
+// Wording for a message. `whatsappTemplateName` is the name approved with the
+// WhatsApp Business Platform; live sending outside the 24-hour window must use it.
+model MessageTemplate {
+  id                   String        @id @default(cuid())
+  key                  String        @unique
+  name                 String
+  kind                 ReminderKind?
+  body                 String
+  language             String        @default("en")
+  whatsappTemplateName String?
+  whatsappApproved     Boolean       @default(false)
+  updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+
+  rules ReminderRule[]
+}
+
+// One automated reminder. `offsetDays` is relative to the event: -7 means seven
+// days before, 0 the day itself, 3 three days after.
+model ReminderRule {
+  id              String       @id @default(cuid())
+  kind            ReminderKind
+  name            String
+  enabled         Boolean      @default(true)
+  offsetDays      Int          @default(0)
+  sendTime        String       @default("09:00")
+  repeatEveryDays Int?
+  propertyIds     String[]
+  studentIds      String[]
+  templateKey     String
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  template MessageTemplate @relation(fields: [templateKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+  messages MessageLog[]
+
+  @@index([kind, enabled])
+}
+
+// Every message the system tries to send, automated or manual. The unique
+// dedupeKey is what stops a reminder going out twice.
+model MessageLog {
+  id                String              @id @default(cuid())
+  ruleId            String?
+  studentId         String?
+  userId            String?
+  channel           NotificationChannel @default(WHATSAPP)
+  kind              ReminderKind?
+  templateKey       String?
+  toAddress         String?
+  body              String
+  status            MessageStatus       @default(QUEUED)
+  provider          String?
+  providerMessageId String?
+  error             String?
+  attempts          Int                 @default(0)
+  dedupeKey         String              @unique
+  scheduledFor      DateTime            @db.Timestamptz(3)
+  sentAt            DateTime?           @db.Timestamptz(3)
+  deliveredAt       DateTime?           @db.Timestamptz(3)
+  readAt            DateTime?           @db.Timestamptz(3)
+  createdById       String?
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+
+  rule    ReminderRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  student Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
+  @@index([studentId, createdAt])
+  @@index([providerMessageId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------- System verification
+// Test evidence for Settings > System verification. Rows are only ever added by
+// an imported test report, a live deployment check or an admin's manual entry.
+
+enum VerificationStatus {
+  PASS
+  FAIL
+  BLOCKED
+  NOT_TESTED
+  IN_PROGRESS
+}
+
+enum VerificationMethod {
+  AUTOMATED
+  DEPLOYMENT_CHECK
+  MANUAL
+}
+
+model VerificationRun {
+  id          String             @id @default(cuid())
+  method      VerificationMethod
+  environment String
+  commit      String?
+  // True when the tested code had changes that were not committed.
+  dirty       Boolean            @default(false)
+  buildOk     Boolean?
+  startedAt   DateTime           @db.Timestamptz(3)
+  finishedAt  DateTime           @db.Timestamptz(3)
+  summary     Json               @default("{}")
+  recordedBy  String
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+
+  results VerificationResult[]
+
+  @@index([method, finishedAt])
+}
+
+model VerificationResult {
+  id          String             @id @default(cuid())
+  testId      String
+  runId       String?
+  status      VerificationStatus
+  method      VerificationMethod
+  environment String
+  commit      String?
+  actual      String
+  failure     String?
+  evidence    String?
+  evidenceKey String?
+  linkedBug   String?
+  recordedBy  String
+  executedAt  DateTime           @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+
+  run VerificationRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([testId, executedAt])
+  @@index([runId])
+}
+
+// ---------------------------------------------------------------- Automations
+// What happened (events) is written down with the change itself, then matched
+// against the rules an admin set up. Every rule that applies gets one run.
+
+enum AutomationEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum AutomationRunStatus {
+  PENDING
+  SUCCEEDED
+  SKIPPED
+  FAILED
+}
+
+model AutomationEvent {
+  id            String                @id @default(cuid())
+  type          String
+  // The record it is about; what kind follows from the type.
+  entityId      String
+  // The same thing never counts twice, however often it is reported.
+  dedupeKey     String                @unique
+  status        AutomationEventStatus @default(PENDING)
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime?             @db.Timestamptz(3)
+  error         String?
+  occurredAt    DateTime              @default(now()) @db.Timestamptz(3)
+  processedAt   DateTime?             @db.Timestamptz(3)
+
+  runs AutomationRun[]
+
+  @@index([status, nextAttemptAt])
+  @@index([occurredAt])
+}
+
+model AutomationRule {
+  id           String    @id @default(cuid())
+  // Set on the rules the app comes with, so they are added once and never twice.
+  key          String?   @unique
+  name         String
+  trigger      String
+  enabled      Boolean   @default(true)
+  delayMinutes Int       @default(0)
+  conditions   Json      @default("[]")
+  actions      Json      @default("[]")
+  propertyIds  String[]
+  archivedAt   DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  runs AutomationRun[]
+
+  @@index([trigger, enabled])
+}
+
+model AutomationRun {
+  id           String              @id @default(cuid())
+  ruleId       String
+  eventId      String
+  status       AutomationRunStatus @default(PENDING)
+  scheduledFor DateTime            @db.Timestamptz(3)
+  attempts     Int                 @default(0)
+  // Who or what it was about, for the history.
+  subject      String?
+  studentId    String?
+  propertyId   String?
+  // One entry per condition checked and action taken.
+  steps        Json                @default("[]")
+  error        String?
+  finishedAt   DateTime?           @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+
+  rule  AutomationRule  @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  event AutomationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, eventId])
+  @@index([status, scheduledFor])
+  @@index([ruleId, createdAt])
+}
+
+// ---------------------------------------------------------------- Room inspections
+
+enum RoomInspectionType {
+  ROUTINE
+  SAFETY
+  CLEANLINESS
+  BEFORE_MOVE_OUT
+  FOLLOW_UP
+}
+
+enum RoomInspectionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum RoomInspectionResult {
+  PASSED
+  ACTION_NEEDED
+}
+
+model RoomInspection {
+  id                   String                @id @default(cuid())
+  propertyId           String
+  roomId               String?
+  type                 RoomInspectionType
+  status               RoomInspectionStatus  @default(SCHEDULED)
+  scheduledFor         DateTime              @db.Timestamptz(3)
+  // What residents are told when it is planned.
+  message              String?
+  // [{ label, ok, note }]
+  checklist            Json                  @default("[]")
+  result               RoomInspectionResult?
+  findings             String?
+  completedAt          DateTime?             @db.Timestamptz(3)
+  createdById          String?
+  completedById        String?
+  // The repair opened from this inspection, if any.
+  maintenanceRequestId String?               @unique
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @db.Timestamptz(3)
+
+  property    Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  room        Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  createdBy   User?               @relation("InspectionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  completedBy User?               @relation("InspectionCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  maintenance MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id], onDelete: SetNull)
+  photos      InspectionPhoto[]
+
+  @@index([propertyId, status, scheduledFor])
+  @@index([status, scheduledFor])
+  @@index([roomId])
+}
+
+/// A server error, without its message: messages can quote personal data.
+model ErrorEvent {
+  id         String   @id @default(cuid())
+  route      String
+  method     String
+  name       String
+  digest     String?
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([occurredAt])
 }

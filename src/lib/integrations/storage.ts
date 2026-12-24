@@ -1,7 +1,7 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { hmacHex, safeEqual } from "@/lib/auth/crypto";
 import { appSecret, hasEnv, requireEnv } from "@/lib/env";
@@ -13,6 +13,7 @@ export interface StorageProvider {
   key: "s3" | "local";
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<Uint8Array>;
+  delete(key: string): Promise<void>;
   signedUrl(key: string, options: { fileName: string; contentType: string; inline?: boolean }): Promise<string>;
 }
 
@@ -36,6 +37,9 @@ const s3: StorageProvider = {
   async get(key) {
     const object = await client().send(new GetObjectCommand({ Bucket: requireEnv("S3_BUCKET"), Key: key }));
     return object.Body!.transformToByteArray();
+  },
+  async delete(key) {
+    await client().send(new DeleteObjectCommand({ Bucket: requireEnv("S3_BUCKET"), Key: key }));
   },
   signedUrl(key, { fileName, contentType, inline }) {
     return getSignedUrl(
@@ -83,6 +87,9 @@ const local: StorageProvider = {
   },
   async get(key) {
     return readFile(localPath(key));
+  },
+  async delete(key) {
+    await rm(localPath(key), { force: true });
   },
   async signedUrl(key, { fileName, contentType, inline }) {
     const exp = String(Math.floor(Date.now() / 1000) + SIGNED_URL_SECONDS);

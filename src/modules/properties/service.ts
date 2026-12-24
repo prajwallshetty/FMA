@@ -6,7 +6,7 @@ import { contains, enumFilter, type ListParams } from "@/lib/list";
 import { assertCan, can, type Actor } from "@/lib/permissions/actor";
 import { propertyScope } from "@/lib/permissions/scope";
 import { getSettings } from "@/lib/settings";
-import { todayIn } from "@/lib/format";
+import { titleCase, todayIn } from "@/lib/format";
 import { BedStatus, RoleName, RoomStatus, type PropertyType, type RoomType } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -25,6 +25,7 @@ export type PropertyInput = {
   longitude?: number;
   description?: string;
   rentDetails?: string;
+  timeZone?: string;
   depositAmount?: number;
   amenities: string[];
   isListed: boolean;
@@ -99,6 +100,8 @@ export async function listProperties(actor: Actor, params: ListParams) {
       where,
       include: {
         landlord: { select: { contactName: true, companyName: true } },
+        // One image is enough for the card grid; the detail page loads them all.
+        images: { orderBy: { position: "asc" }, take: 1, select: { id: true, altText: true } },
         rooms: { where: { archivedAt: null }, include: roomInclude(on) },
       },
       orderBy: params.sort === "city" ? { city: params.dir } : params.sort === "name" ? { name: params.dir } : { createdAt: params.dir },
@@ -134,21 +137,24 @@ export async function getProperty(actor: Actor, id: string) {
   return { ...property, stats: roomStats(property.rooms), rent: rentRange(property.rooms) };
 }
 
-export async function createProperty(actor: Actor, input: PropertyInput) {
-  assertCan(actor, "properties.write");
+async function checkProperty(input: PropertyInput, id?: string) {
   if (!(await db.landlord.findFirst({ where: { id: input.landlordId, archivedAt: null } }))) {
     throw new DomainError("Choose a landlord.", { landlordId: "Choose a landlord." });
   }
   const existing = await db.property.findFirst({
     where: {
+      ...(id ? { id: { not: id } } : {}),
       archivedAt: null,
       name: { equals: input.name.trim(), mode: "insensitive" },
       postcode: { equals: input.postcode.trim(), mode: "insensitive" },
     },
   });
-  if (existing) {
-    throw new ConflictError("A property with that name and postcode already exists.");
-  }
+  if (existing) throw new ConflictError("A property with that name and postcode already exists.");
+}
+
+export async function createProperty(actor: Actor, input: PropertyInput) {
+  assertCan(actor, "properties.write");
+  await checkProperty(input);
   const property = await db.property.create({
     data: {
       ...input,
@@ -162,9 +168,46 @@ export async function createProperty(actor: Actor, input: PropertyInput) {
 
 export async function updateProperty(actor: Actor, id: string, input: PropertyInput) {
   assertCan(actor, "properties.write");
-  await assertPropertyAccess(actor, id);
+  const before = await assertPropertyAccess(actor, id);
+  await checkProperty(input, id);
   await db.property.update({ where: { id }, data: input });
-  await audit(actor, { action: "property.updated", entityType: "Property", entityId: id });
+  const changed = (Object.keys(input) as (keyof PropertyInput)[]).filter((key) => JSON.stringify(input[key] ?? null) !== JSON.stringify(before[key] ?? null));
+  await audit(actor, { action: "property.updated", entityType: "Property", entityId: id, metadata: { changed } });
+}
+
+/** Everything recorded about a property, its rooms and its beds, newest first. */
+export async function propertyHistory(actor: Actor, id: string) {
+  assertCan(actor, "properties.read");
+  await assertPropertyAccess(actor, id);
+  const rooms = await db.room.findMany({ where: { propertyId: id }, select: { id: true, roomNumber: true, beds: { select: { id: true, label: true } } } });
+  const names = new Map(rooms.flatMap((r) => [[r.id, `Room ${r.roomNumber}`] as const, ...r.beds.map((b) => [b.id, `Room ${r.roomNumber}, ${b.label}`] as const)]));
+  const logs = await db.auditLog.findMany({
+    where: {
+      OR: [
+        { entityType: "Property", entityId: id },
+        { entityType: { in: ["Room", "Bed"] }, entityId: { in: [...names.keys()] } },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+  return logs.map((log) => {
+    const meta = (log.metadata ?? {}) as { status?: string; changed?: string[] };
+    const what = meta.status ? titleCase(meta.status) : meta.changed?.length ? meta.changed.map((key) => titleCase(key.replace(/([A-Z])/g, " $1"))).join(", ") : null;
+    return { id: log.id, action: log.action, detail: [names.get(log.entityId ?? ""), what].filter(Boolean).join(" · "), actorLabel: log.actorLabel, at: log.createdAt };
+  });
+}
+
+/** Past, current and booked stays in a property. */
+export async function propertyStays(actor: Actor, id: string) {
+  assertCan(actor, "properties.read");
+  await assertPropertyAccess(actor, id);
+  return db.roomAllocation.findMany({
+    where: { bed: { room: { propertyId: id } } },
+    include: { student: { select: { id: true, name: true } }, bed: { select: { label: true, room: { select: { roomNumber: true } } } } },
+    orderBy: { startDate: "desc" },
+    take: 30,
+  });
 }
 
 async function liveAllocationCount(where: Prisma.BedWhereInput) {
@@ -191,6 +234,7 @@ export async function addPropertyImage(actor: Actor, propertyId: string, storage
   await assertPropertyAccess(actor, propertyId);
   const position = await db.propertyImage.count({ where: { propertyId } });
   await db.propertyImage.create({ data: { propertyId, storageKey, altText, position } });
+  await audit(actor, { action: "property.photo_added", entityType: "Property", entityId: propertyId });
 }
 
 export async function removePropertyImage(actor: Actor, imageId: string) {
@@ -198,6 +242,7 @@ export async function removePropertyImage(actor: Actor, imageId: string) {
   const image = await db.propertyImage.findFirst({ where: { id: imageId, property: propertyScope(actor) } });
   if (!image) throw new NotFoundError();
   await db.propertyImage.delete({ where: { id: imageId } });
+  await audit(actor, { action: "property.photo_removed", entityType: "Property", entityId: image.propertyId });
 }
 
 // ------------------------------------------------------------------ Rooms & Beds
@@ -291,6 +336,8 @@ export async function setRoomStatus(actor: Actor, id: string, status: RoomStatus
   assertCan(actor, "properties.write");
   await assertRoomAccess(actor, id);
   await db.room.update({ where: { id }, data: { status } });
+  // "Available" on a room with people in it means "back in use", so the beds decide.
+  await syncRoomStatusFromAllocations(id);
   await audit(actor, { action: "room.status_changed", entityType: "Room", entityId: id, metadata: { status } });
 }
 

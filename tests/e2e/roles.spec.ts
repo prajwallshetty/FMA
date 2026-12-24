@@ -54,6 +54,12 @@ const PAGES: Record<string, string[]> = {
     "maintenance/new",
     "documents",
     "check-in-out",
+    "operations",
+    "inspections",
+    "inspections/new",
+    "settings/automations",
+    "settings/automations/new",
+    "settings/automations/history",
     "reports",
     "notifications",
     "managers",
@@ -78,6 +84,9 @@ const PAGES: Record<string, string[]> = {
     "maintenance",
     "documents",
     "check-in-out",
+    "operations",
+    "inspections",
+    "inspections/new",
     "reports",
     "notifications",
   ].map((p) => `/manager/${p}`),
@@ -134,4 +143,17 @@ test("the mobile menu opens and navigates without horizontal overflow", async ({
   await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+
+  // The open tab is scrolled into view, also when it is the last one.
+  await page.goto("/admin/settings/audit");
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Audit log" })).toBeInViewport({ ratio: 1 });
+});
+
+test("the dashboard marks arrivals and departures that are late", async ({ page }) => {
+  await signIn(page, "admin@example.com");
+  await page.waitForURL("**/admin/dashboard");
+  // Demo residents whose stay began months ago and who were never checked in.
+  const arrival = page.getByRole("listitem").filter({ hasText: "Omar Haddad" }).filter({ hasText: "1 Jun" });
+  await expect(page.getByText("Check-ins due")).toBeVisible();
+  await expect(arrival.getByText("Late", { exact: true })).toBeVisible();
 });

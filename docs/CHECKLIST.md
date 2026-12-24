@@ -19,9 +19,4 @@ Status against the Find Me Accommodation Developer Implementation Guide.
 
 ## Verification
 
-- [x] `npx prisma validate` & `npx prisma migrate deploy` verified from scratch.
-- [x] `npm run typecheck` (Next typegen + `tsc --noEmit`) — 0 errors.
-- [x] `npm run lint` (ESLint) — 0 errors, 0 warnings.
-- [x] `npm test` (Unit + Integration suite against embedded PostgreSQL) — 10 test files, 97 tests passing.
-- [x] `npm run build` — production build succeeds.
-- [x] `npm run test:e2e` — Playwright browser tests verified.
+This list only says that a feature was built. What has been tested, and what has not, is in [GATES.md](GATES.md) and [TEST_RESULTS.md](TEST_RESULTS.md).

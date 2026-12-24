@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/forms/form";
 import { PageHeader, Panel } from "@/components/layout/page";
-import { backOffice } from "@/lib/backoffice";
+import { adminPage } from "@/lib/backoffice";
 import { titleCase } from "@/lib/format";
 import { setPermissions } from "@/modules/users/actions";
 import { rolePermissionMatrix } from "@/modules/users/service";
@@ -9,7 +9,7 @@ import { rolePermissionMatrix } from "@/modules/users/service";
 export const metadata: Metadata = { title: "Roles" };
 
 export default async function RolesPage({ params }: { params: Promise<{ area: string }> }) {
-  const { actor } = await backOffice(params);
+  const { actor } = await adminPage(params);
   const { roles, permissions } = await rolePermissionMatrix(actor);
   return (
     <>

@@ -1,19 +1,34 @@
 import type { Metadata } from "next";
+import { FileSignature } from "lucide-react";
 import { ActionButton } from "@/components/forms/form";
-import { EmptyState, Facts, PageHeader, Panel } from "@/components/layout/page";
+import { AccessLinkControls } from "@/components/layout/access-link-controls";
+import { EmptyState, Facts, ListRow, PageHeader, Panel } from "@/components/layout/page";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type RecordProps } from "@/lib/backoffice";
 import { formatDate, formatDateTime, formatMoney, titleCase } from "@/lib/format";
+import { can } from "@/lib/permissions/actor";
 import { load } from "@/lib/load";
 import { cancelContract, reissueContract, sendContract } from "@/modules/contracts/actions";
-import { getContract } from "@/modules/contracts/service";
+import { contractHistory, getContract, verifySignedDocument } from "@/modules/contracts/service";
 
 export const metadata: Metadata = { title: "Agreement" };
+
+const EVENTS: Record<string, string> = {
+  "contract.created": "Created",
+  "contract.sent": "Sent for signature",
+  "contract.viewed": "Opened by a signer",
+  "contract.signed": "Signed",
+  "contract.completed": "Signed by everyone",
+  "contract.cancelled": "Withdrawn",
+  "contract.declined": "Declined",
+  "contract.reissued": "Issued again",
+};
 
 export default async function ContractPage({ params }: RecordProps) {
   const { actor, base } = await backOffice(params);
   const { id } = await params;
   const c = await load(getContract(actor, id));
+  const [history, integrity] = await Promise.all([contractHistory(actor, id), verifySignedDocument(actor, id)]);
   const { agreement } = c;
   const ref = c.reference ?? agreement?.reference ?? c.id.slice(-8).toUpperCase();
   const recipient = c.student?.name ?? c.landlord?.contactName ?? "Recipient";
@@ -21,8 +36,8 @@ export default async function ContractPage({ params }: RecordProps) {
   return (
     <>
       <PageHeader
-        title={`${c.title} (${ref})`}
-        description={`${titleCase(c.type)} · ${recipient}`}
+        title={c.title}
+        description={`${ref} · ${recipient}`}
         crumbs={[{ label: "Documents & E-Sign", href: `${base}/documents` }, { label: ref }]}
         actions={
           <>
@@ -58,37 +73,86 @@ export default async function ContractPage({ params }: RecordProps) {
             />
           </Panel>
         )}
-        <Panel title="Signature & Verification Audit">
-          <Facts items={[["Sent", formatDateTime(c.sentAt)], ["Viewed", formatDateTime(c.viewedAt)], ["Signed", formatDateTime(c.signedAt)], ["Expires", formatDateTime(c.expiresAt)]]} />
+        <Panel title="Signatures" description={c.expiresAt && open ? `Can be signed until ${formatDateTime(c.expiresAt)}` : undefined}>
           {c.signatures.length === 0 ? (
-            <div className="mt-4"><EmptyState title="Not signed yet" /></div>
+            <EmptyState title="Not sent yet" description="Send it for signature and each signer is listed here." icon={FileSignature} />
           ) : (
-            <ul className="mt-4 divide-y divide-border rounded-lg border border-border">
-              {c.signatures.map((s) => (
-                <li key={s.id} className="p-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#10102F]">{s.signerName} ({titleCase(s.signerType)})</span>
-                    <StatusBadge status={s.status} />
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Email: {s.signerEmail} · Method: {s.verificationMethod}
-                    {s.signedAt ? ` · Signed ${formatDateTime(s.signedAt)} · IP: ${s.ipAddress ?? "—"}` : ""}
-                  </p>
-                  {s.documentSha256 && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">SHA-256: {s.documentSha256}</p>}
-                </li>
-              ))}
+            <ul className="grid gap-3">
+              {c.signatures.map((s) => {
+                const subjectId = s.studentId ?? s.landlordId;
+                const type = s.signerType;
+                return (
+                  <li key={s.id} className="rounded-2xl border border-border p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-primary">{s.signerName} ({titleCase(type)})</span>
+                      <StatusBadge status={s.status} />
+                    </div>
+                    {s.status === "SIGNED" ? (
+                      <div className="mt-3">
+                        <Facts
+                          items={[
+                            ["Signed as", s.signatureText],
+                            ["Signed", formatDateTime(s.signedAt)],
+                            ["Identity check", `Code sent to ${s.signerEmail}, confirmed ${formatDateTime(s.verifiedAt)}`],
+                            ["IP address", s.ipAddress],
+                            ["Device", s.userAgent],
+                            ["File fingerprint (SHA-256)", <span key="h" className="font-mono text-xs break-all">{s.documentSha256}</span>],
+                          ]}
+                        />
+                      </div>
+                    ) : s.declinedAt ? (
+                      <div className="mt-3">
+                        <Facts items={[["Declined", formatDateTime(s.declinedAt)], ["Reason given", s.declineReason ?? "None"]]} />
+                      </div>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-xs text-muted-foreground">{s.signerEmail} · {s.viewedAt ? `Opened ${formatDateTime(s.viewedAt)}` : "Not opened yet"}</p>
+                        {open && s.status === "PENDING" && subjectId && can(actor, type === "STUDENT" ? "students.write" : "landlords.write") && (
+                          <details className="mt-3">
+                            <summary className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-brand-ink">Send a new signing link</summary>
+                            <p className="mb-3 text-xs text-muted-foreground">Signing happens through the personal link. A new link replaces the one they have now.</p>
+                            <AccessLinkControls subjectType={type} subjectId={subjectId} hasActive={false} />
+                          </details>
+                        )}
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>
-        <Panel title="Documents">
-          <ul className="space-y-1 text-sm">
+
+        <Panel
+          title="Files"
+          actions={integrity.checked > 0 && <StatusBadge status={integrity.intact ? "VERIFIED" : "FAILED"} label={integrity.intact ? "Unchanged since signing" : "File does not match its signature"} />}
+        >
+          <ul className="space-y-3 text-sm">
             {c.documents.map((d) => (
               <li key={d.id}>
-                <a className="text-brand hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a>{" "}
-                <span className="text-muted-foreground">v{d.currentVersion}</span>
+                <a className="font-medium text-brand-ink hover:underline" href={`/api/documents/${d.id}/download`}>{d.title}</a>
+                <ul className="mt-1.5 flex flex-wrap gap-2 text-xs">
+                  {d.versions.map((v) => (
+                    <li key={v.id}>
+                      <a className="inline-flex min-h-8 items-center rounded-full bg-muted px-3 text-primary hover:text-brand-ink" href={`/api/documents/${d.id}/download?version=${v.version}`}>
+                        Version {v.version}{v.version === d.currentVersion ? " (latest)" : ""} · {formatDateTime(v.createdAt)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
+        </Panel>
+
+        <Panel title="History" flush>
+          {history.length === 0 ? <EmptyState title="No events yet" /> : (
+            <ul>
+              {history.map((h) => (
+                <li key={h.id}><ListRow title={EVENTS[h.action] ?? titleCase(h.action.replace(/[._]/g, " "))} meta={`${h.actorLabel} · ${formatDateTime(h.createdAt)}${h.ipAddress ? ` · ${h.ipAddress}` : ""}`} /></li>
+              ))}
+            </ul>
+          )}
         </Panel>
       </div>
     </>

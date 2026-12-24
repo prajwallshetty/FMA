@@ -1,5 +1,6 @@
 import "server-only";
-import { env, hasEnv, requireEnv } from "@/lib/env";
+import { DomainError } from "@/lib/errors";
+import { env, sandboxAllowed, hasEnv, requireEnv } from "@/lib/env";
 import { isoDate } from "@/lib/format";
 import { fetchWithRetry, ProviderError } from "./http";
 import { sandboxRecord } from "./sandbox";
@@ -75,6 +76,8 @@ const sandbox: AccountingProvider = {
   key: "sandbox",
   pushes: true,
   async sync(invoices, payments) {
+    // Records marked as synced are never sent again, so production must not simulate it.
+    if (!sandboxAllowed()) throw new DomainError("No accounting system is connected, so nothing was synced.");
     await sandboxRecord("accounting", { invoices: invoices.length, payments: payments.length });
   },
 };

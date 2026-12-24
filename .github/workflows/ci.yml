@@ -5,16 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18-alpine
         env:
           POSTGRES_USER: sams
           POSTGRES_PASSWORD: sams
-          POSTGRES_DB: sams_test
         ports:
           - 5432:5432
         options: >-
@@ -22,8 +25,70 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgresql://sams:sams@localhost:5432/sams_test
+      # Stripe's own API mock: checks the card-payment requests without an account.
+      stripe-mock:
+        image: stripe/stripe-mock:v0.197.0
+        ports:
+          - 12111:12111
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # The restore drill needs tools at least as new as the server.
+      - name: Install PostgreSQL 18 tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "PG_BIN=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Types, lint, secret scan, audit, build, unit, integration, browser and performance tests.
+      - run: npm run verify
+        env:
+          VERIFY_PG: postgresql://sams:sams@localhost:5432
+          VERIFY_SHARDS: "2"
+          STRIPE_MOCK_PORT: "12111"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-report
+          path: .data/verification
+          include-hidden-files: true
+          if-no-files-found: ignore
+      # Optional: shows the results in Settings > System verification of your site.
+      - name: Send the report to the site
+        if: always() && github.event_name == 'push'
+        run: |
+          if [ -n "$VERIFICATION_URL" ] && [ -n "$VERIFICATION_TOKEN" ] && [ -f .data/verification/report.json ]; then npm run verify:send; else echo "Not sent: VERIFICATION_URL and VERIFICATION_TOKEN are not set."; fi
+        env:
+          VERIFICATION_URL: ${{ secrets.VERIFICATION_URL }}
+          VERIFICATION_TOKEN: ${{ secrets.VERIFICATION_TOKEN }}
+
+  # The main journeys again in the engines of Firefox and of Safari on iPhones.
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: sams
+          POSTGRES_PASSWORD: sams
+          POSTGRES_DB: sams_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sams"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,12 +96,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check:secrets
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      # Audit level is critical until @prisma/config updates off effect <=3.22.0 (GHSA-7589-6fvf-x4pw).
-      - run: npm audit --omit=dev --audit-level=critical
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright test workflows journeys roles --trace off
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+          E2E_DATABASE_URL: postgresql://sams:sams@localhost:5432/sams_e2e

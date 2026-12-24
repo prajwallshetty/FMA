@@ -3,8 +3,9 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/database/client";
+import { readClientIp } from "./client-ip";
 import { sha256 } from "./crypto";
-import { issueSession, resolveSession, type SessionKind } from "./resolve";
+import { issueSession, resolveSession } from "./resolve";
 import { ROLE_HOME, type Actor } from "@/lib/permissions/actor";
 import type { RoleName } from "@/generated/prisma/enums";
 
@@ -12,7 +13,7 @@ export const SESSION_COOKIE = "sams_session";
 
 export async function clientIp() {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? "unknown";
+  return readClientIp((name) => h.get(name));
 }
 
 export async function requestMeta() {
@@ -30,8 +31,8 @@ export async function setSessionCookie(token: string, maxAgeSeconds: number) {
   });
 }
 
-export async function createSession(userId: string, kind: SessionKind = "standard") {
-  const { token, maxAgeSeconds } = await issueSession(userId, kind, await requestMeta());
+export async function createSession(userId: string) {
+  const { token, maxAgeSeconds } = await issueSession(userId, await requestMeta());
   await setSessionCookie(token, maxAgeSeconds);
 }
 
@@ -45,21 +46,14 @@ export async function destroySession() {
 // Cached per request, so a page and its layout share one lookup.
 export const getSessionState = cache(async () => resolveSession((await cookies()).get(SESSION_COOKIE)?.value));
 
-// Null for anyone without a usable session, including an admin who has not yet
-// entered the access code. Every permission check starts here.
+// Null for anyone without a usable session. Every permission check starts here.
 export const getActor = cache(async (): Promise<Actor | null> => {
   const state = await getSessionState();
   return state.kind === "active" ? state.actor : null;
 });
 
-export async function getPendingAdmin() {
-  const state = await getSessionState();
-  return state.kind === "admin-pending" ? state : null;
-}
-
 export async function requireActor(...roles: RoleName[]): Promise<Actor> {
   const state = await getSessionState();
-  if (state.kind === "admin-pending") redirect("/admin-access");
   if (state.kind !== "active") redirect("/login");
   if (roles.length > 0 && !roles.includes(state.actor.role)) redirect(ROLE_HOME[state.actor.role]);
   return state.actor;

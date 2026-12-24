@@ -14,7 +14,8 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? TEST_DATABASE_URL,
       APP_SECRET: "test-secret-test-secret-test-secret",
-      SANDBOX_DIR: ".data/test-sandbox",
+      // Runs that go in parallel each need their own sandbox, or they read each other's mail.
+      SANDBOX_DIR: process.env.SANDBOX_DIR ?? ".data/test-sandbox",
       APP_URL: "http://localhost:3000",
     },
     globalSetup: ["tests/global-setup.ts"],

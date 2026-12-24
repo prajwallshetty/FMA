@@ -1,11 +1,13 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { clientIp } from "@/lib/auth/session";
 import { db } from "@/lib/database/client";
+import { appUrl } from "@/lib/env";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { DomainError } from "@/lib/errors";
 import { publicAction } from "@/lib/forms/action";
-import { checkbox, id, optionalDate, optionalText, text } from "@/lib/forms/fields";
+import { checkbox, id, money, optionalDate, optionalText, text } from "@/lib/forms/fields";
 import { IMAGE_TYPES, storeUpload } from "@/lib/uploads";
 import {
   requireLandlordPortal,
@@ -19,8 +21,11 @@ import {
   completeStudentCleaningTask,
   toggleStudentChecklistItem,
 } from "@/modules/cleaning/service";
-import { portalSignContract } from "@/modules/contracts/service";
+import { portalDeclineContract, portalSignContract } from "@/modules/contracts/service";
 import { createStudentPortalMaintenance } from "@/modules/maintenance/service";
+import { startOnlinePayment } from "@/modules/rent/online";
+import { PAY_RETURN_COOKIE } from "@/modules/rent/pay-return";
+import { contactChange } from "@/modules/students/service";
 import {
   AccessSubjectType,
   MaintenanceCategory,
@@ -53,6 +58,7 @@ export const signStudentAgreement = publicAction(
     token: text(200),
     contractId: id,
     signatureText: text(120),
+    signatureImage: z.string().max(420_000).optional(),
     verificationCode: text(10),
     agreeTerms: checkbox,
   }),
@@ -61,7 +67,7 @@ export const signStudentAgreement = publicAction(
     if (!portal) throw new DomainError("This access link is invalid, expired or revoked.");
     if (!input.agreeTerms) throw new DomainError("Confirm that you agree to the terms before signing.", { agreeTerms: "Required." });
     const ip = await clientIp();
-    await portalSignContract({
+    const { complete } = await portalSignContract({
       contractId: input.contractId,
       accessTokenId: portal.tokenId,
       signerType: SignerType.STUDENT,
@@ -69,11 +75,12 @@ export const signStudentAgreement = publicAction(
       signerName: portal.student.name,
       signerEmail: portal.student.email,
       signatureText: input.signatureText,
+      signatureImage: input.signatureImage,
       verificationCode: input.verificationCode,
       ipAddress: ip,
       userAgent: await reqUserAgent(),
     });
-    return "Agreement signed and cryptographically recorded.";
+    return complete ? "Agreement signed by everyone. The final PDF is ready to download." : "Your signature is recorded. We will tell you when everyone has signed.";
   },
 );
 
@@ -82,6 +89,7 @@ export const signLandlordAgreement = publicAction(
     token: text(200),
     contractId: id,
     signatureText: text(120),
+    signatureImage: z.string().max(420_000).optional(),
     verificationCode: text(10),
     agreeTerms: checkbox,
   }),
@@ -90,7 +98,7 @@ export const signLandlordAgreement = publicAction(
     if (!portal) throw new DomainError("This access link is invalid, expired or revoked.");
     if (!input.agreeTerms) throw new DomainError("Confirm that you agree to the terms before signing.", { agreeTerms: "Required." });
     const ip = await clientIp();
-    await portalSignContract({
+    const { complete } = await portalSignContract({
       contractId: input.contractId,
       accessTokenId: portal.tokenId,
       signerType: SignerType.LANDLORD,
@@ -98,11 +106,12 @@ export const signLandlordAgreement = publicAction(
       signerName: portal.landlord.contactName,
       signerEmail: portal.landlord.email,
       signatureText: input.signatureText,
+      signatureImage: input.signatureImage,
       verificationCode: input.verificationCode,
       ipAddress: ip,
       userAgent: await reqUserAgent(),
     });
-    return "Agreement signed and cryptographically recorded.";
+    return complete ? "Agreement signed by everyone. The final PDF is ready to download." : "Your signature is recorded. We will tell you when everyone has signed.";
   },
 );
 
@@ -196,8 +205,12 @@ export const updateStudentPortalProfile = publicAction(
     const { token: _t, verificationCode: _v, ...patch } = input;
     void _t;
     void _v;
+    const contact = await contactChange(portal.student, patch);
     await db.$transaction([
-      db.student.update({ where: { id: portal.student.id }, data: patch }),
+      db.student.update({ where: { id: portal.student.id }, data: { ...patch, ...contact.data } }),
+      ...(contact.consent
+        ? [db.auditLog.create({ data: { accessTokenId: portal.tokenId, actorLabel: portal.student.email, action: contact.consent, entityType: "Student", entityId: portal.student.id, ipAddress: ip } })]
+        : []),
       db.auditLog.create({
         data: {
           accessTokenId: portal.tokenId,
@@ -210,5 +223,32 @@ export const updateStudentPortalProfile = publicAction(
       }),
     ]);
     return "Personal information updated.";
+  },
+);
+
+export const payOnline = publicAction(
+  z.object({ token: text(200), invoiceId: id.optional(), depositId: id.optional(), amount: money.optional() }),
+  async ({ token, ...target }) => {
+    const portal = await requireStudentPortal(token);
+    if (!portal) throw new DomainError("Your link is no longer valid.");
+    await enforceRateLimit(`checkout:${portal.student.id}`, 10, 900);
+    const url = await startOnlinePayment(portal.student.id, target);
+    // Lets the return page find the way back without the private link ever going to the payment provider.
+    (await cookies()).set(PAY_RETURN_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: appUrl().startsWith("https"), path: "/pay", maxAge: 3600 });
+    return { redirect: url };
+  },
+);
+
+export const declineAgreement = publicAction(
+  z.object({ token: text(200), party: z.enum(SignerType), contractId: id, reason: optionalText(500), verificationCode: text(10), confirmDecline: checkbox }),
+  async (input) => {
+    const signer =
+      input.party === SignerType.STUDENT
+        ? await requireStudentPortal(input.token).then((p) => p && { tokenId: p.tokenId, id: p.student.id, email: p.student.email })
+        : await requireLandlordPortal(input.token).then((p) => p && { tokenId: p.tokenId, id: p.landlord.id, email: p.landlord.email });
+    if (!signer) throw new DomainError("This access link is invalid, expired or revoked.");
+    if (!input.confirmDecline) throw new DomainError("Tick the box to confirm that you will not sign.", { confirmDecline: "Required." });
+    await portalDeclineContract({ contractId: input.contractId, accessTokenId: signer.tokenId, signerType: input.party, subjectId: signer.id, signerEmail: signer.email, reason: input.reason, verificationCode: input.verificationCode, ipAddress: await clientIp() });
+    return "You have declined this agreement. We have been told and will be in touch.";
   },
 );

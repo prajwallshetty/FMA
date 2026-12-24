@@ -22,6 +22,11 @@ export async function readCounter(key: string): Promise<number> {
   return bucket && bucket.resetAt > new Date() ? bucket.count : 0;
 }
 
+/** Gives one attempt back, so that only failures use up a limit. */
+export async function refundAttempt(key: string) {
+  await db.$executeRaw`UPDATE "RateLimitBucket" SET "count" = "count" - 1 WHERE "key" = ${key} AND "count" > 0`;
+}
+
 export async function clearCounter(key: string) {
   await db.rateLimitBucket.deleteMany({ where: { key } });
 }

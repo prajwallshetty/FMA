@@ -9,7 +9,7 @@ import { authenticate, changePassword, requestPasswordReset, resetPassword } fro
 import { setUserActive } from "@/modules/users/service";
 import { makeActor, resetDatabase } from "../helpers";
 
-const MAIL = ".data/test-sandbox/sandbox-mail.log";
+const MAIL = `${process.env.SANDBOX_DIR}/sandbox-mail.log`;
 const mails = () => {
   try {
     return readFileSync(MAIL, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
@@ -58,6 +58,16 @@ describe("authentication", () => {
     const actor = await activeUser("MANAGER");
     for (let i = 0; i < 10; i++) await authenticate(actor.email, "bad", `2.2.2.${i}`).catch(() => {});
     await expect(authenticate(actor.email, "bad", "2.2.3.1")).rejects.toThrow(/Too many/);
+  });
+
+  it("never locks out someone who signs in correctly, however often", async () => {
+    const actor = await activeUser("MANAGER");
+    for (let i = 0; i < 12; i++) expect(await authenticate(actor.email, "right-password-1", "2.2.4.1")).toBe(actor.userId);
+    // Correct sign-ins do not wipe out failed ones either.
+    for (let i = 0; i < 9; i++) await authenticate(actor.email, "bad", "2.2.4.2").catch(() => {});
+    await authenticate(actor.email, "right-password-1", "2.2.4.1");
+    await authenticate(actor.email, "bad", "2.2.4.2").catch(() => {});
+    await expect(authenticate(actor.email, "right-password-1", "2.2.4.1")).rejects.toThrow(/Too many/);
   });
 
   it("rate limits atomically under concurrency", async () => {

@@ -5,7 +5,7 @@ import { db, type Tx } from "@/lib/database/client";
 import { ConflictError, DomainError, NotFoundError } from "@/lib/errors";
 import { addDays, formatDate, formatDateTime, formatMoney, isoDate, titleCase, todayIn } from "@/lib/format";
 import { datevCsv, getAccounting } from "@/lib/integrations/accounting";
-import { emitEvent } from "@/lib/integrations/automation";
+import { processEventsSoon, recordEvent } from "@/modules/automation/events";
 import { getPaymentGateway } from "@/lib/integrations/payments";
 import { getStorage } from "@/lib/integrations/storage";
 import { contains, enumFilter, type ListParams } from "@/lib/list";
@@ -14,12 +14,11 @@ import { assertCan, type Actor } from "@/lib/permissions/actor";
 import { depositScope, invoiceScope, propertyScope } from "@/lib/permissions/scope";
 import { renderReceipt } from "@/lib/pdf";
 import { getSettings } from "@/lib/settings";
-import { beginWebhook, finishWebhook } from "@/lib/webhooks";
 import { notify, notifyManagers } from "@/modules/notifications/service";
 import { nextNumber } from "./numbering";
-import { billingPeriods, computeInvoiceStatus, dueDateFor, outstanding } from "./status";
+import { billingPeriods, computeInvoiceStatus, depositOutcome, dueDateFor, netPaid, outstanding } from "./status";
 import { sha256 } from "@/lib/auth/crypto";
-import { DepositStatus, InvoiceStatus, PaymentMethod, type TransactionProvider } from "@/generated/prisma/enums";
+import { DepositStatus, InvoiceStatus, PaymentMethod } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
 const invoiceInclude = {
@@ -126,38 +125,41 @@ export async function listDeposits(actor: Actor) {
   });
 }
 
-export async function recordDepositPayment(actor: Actor, depositId: string) {
+/** Records money received towards a deposit: an instalment, or everything still owed when no amount is given. */
+export async function recordDepositPayment(actor: Actor, depositId: string, amount?: number) {
   assertCan(actor, "rent.write");
   const deposit = await db.deposit.findFirst({ where: { id: depositId, ...depositScope(actor) } });
   if (!deposit) throw new NotFoundError();
   if (deposit.status !== DepositStatus.PENDING) throw new ConflictError("Deposit has already been recorded.");
-  await db.deposit.update({
-    where: { id: depositId },
-    data: { amountPaid: deposit.amount, status: DepositStatus.HELD, paidAt: new Date() },
+  const owed = outstanding(deposit);
+  const received = amount ?? owed;
+  if (received <= 0) throw new DomainError("Enter an amount above zero.", { amount: "Enter an amount above zero." });
+  if (received > owed) throw new DomainError("That is more than the outstanding deposit.", { amount: `Outstanding: ${formatMoney(owed, deposit.currency)}.` });
+  const amountPaid = deposit.amountPaid + received;
+  const { count } = await db.deposit.updateMany({
+    where: { id: depositId, status: DepositStatus.PENDING, amountPaid: deposit.amountPaid },
+    data: { amountPaid, status: amountPaid >= deposit.amount ? DepositStatus.HELD : DepositStatus.PENDING, paidAt: new Date() },
   });
-  await audit(actor, { action: "deposit.received", entityType: "Deposit", entityId: depositId, metadata: { amount: deposit.amount } });
+  if (count === 0) throw new ConflictError("The deposit has just been changed by someone else. Refresh and try again.");
+  await audit(actor, { action: "deposit.received", entityType: "Deposit", entityId: depositId, metadata: { amount: received, amountPaid } });
 }
 
 export async function settleDeposit(actor: Actor, depositId: string, deductions: number, notes?: string, reference?: string) {
   assertCan(actor, "rent.write");
   const deposit = await db.deposit.findFirst({ where: { id: depositId, ...depositScope(actor) } });
   if (!deposit) throw new NotFoundError();
-  if (deposit.status !== DepositStatus.HELD) throw new ConflictError("Only held deposits can be settled.");
+  if (deposit.status !== DepositStatus.HELD && !(deposit.status === DepositStatus.PENDING && deposit.amountPaid > 0)) {
+    throw new ConflictError("Only held deposits can be settled.");
+  }
   if (deductions < 0 || deductions > deposit.amountPaid) {
-    throw new DomainError("Deductions cannot exceed the held deposit.", { deductions: "Invalid deduction amount." });
+    throw new DomainError("Deductions cannot exceed the held deposit.", { deductions: `Held: ${formatMoney(deposit.amountPaid, deposit.currency)}.` });
   }
   const refundedAmount = deposit.amountPaid - deductions;
-  const status: DepositStatus =
-    refundedAmount === 0 && deductions > 0
-      ? DepositStatus.FORFEITED
-      : deductions > 0
-        ? DepositStatus.PARTIALLY_REFUNDED
-        : DepositStatus.REFUNDED;
-
-  await db.deposit.update({
-    where: { id: depositId },
-    data: { deductions, refundedAmount, status, settledAt: new Date(), deductionNotes: notes, refundReference: reference },
+  const { count } = await db.deposit.updateMany({
+    where: { id: depositId, status: deposit.status, amountPaid: deposit.amountPaid },
+    data: { deductions, refundedAmount, status: depositOutcome(deposit.amountPaid, deductions), settledAt: new Date(), deductionNotes: notes, refundReference: reference },
   });
+  if (count === 0) throw new ConflictError("The deposit has just been changed by someone else. Refresh and try again.");
   await audit(actor, { action: "deposit.settled", entityType: "Deposit", entityId: depositId, metadata: { deductions, refundedAmount } });
 }
 
@@ -235,10 +237,15 @@ export async function runInvoiceGeneration(actor: Actor) {
 
 export async function processOverdue(today: Date) {
   const settings = await getSettings();
-  const marked = await db.invoice.updateMany({
-    where: { status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED"] }, dueDate: { lt: today } },
-    data: { status: "OVERDUE" },
-  });
+  const marked = await db.$transaction(async (tx) => {
+    const rows = await tx.invoice.updateManyAndReturn({
+      where: { status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED"] }, dueDate: { lt: today } },
+      data: { status: "OVERDUE" },
+      select: { id: true },
+    });
+    for (const { id } of rows) await recordEvent("rent.overdue", id, tx);
+    return rows.length;
+  }, { timeout: 60_000 });
   const overdue = await db.invoice.findMany({ where: { status: "OVERDUE" } });
   const thresholds = [...settings.reminderDays].sort((a, b) => b - a);
   for (const invoice of overdue) {
@@ -251,9 +258,11 @@ export async function processOverdue(today: Date) {
       title: `Rent overdue: ${invoice.number}`,
       body: `${formatMoney(outstanding(invoice), invoice.currency)} was due on ${formatDate(invoice.dueDate)}. Please arrange payment promptly.`,
       dedupeKey: `overdue:${invoice.id}:${threshold}`,
+      // WhatsApp overdue messages come from the reminder rules an admin configures.
+      whatsapp: false,
     });
   }
-  return { marked: marked.count, overdue: overdue.length };
+  return { marked, overdue: overdue.length };
 }
 
 export async function sendReminders(actor: Actor, ids: string[]) {
@@ -271,6 +280,7 @@ export async function sendReminders(actor: Actor, ids: string[]) {
       dedupeKey: `reminder:${invoice.id}:${day}`,
     })),
   );
+  if (invoices.length > 0) await audit(actor, { action: "invoices.reminded", entityType: "Invoice", entityId: invoices.length === 1 ? invoices[0].id : null, metadata: { invoices: invoices.map((i) => i.number) } });
   return invoices.length;
 }
 
@@ -304,6 +314,7 @@ async function applyPayment(tx: Tx, settlement: Settlement, receiptNumber: strin
       recordedById: settlement.recordedById,
     },
   });
+  await recordEvent("payment.received", payment.id, tx);
   const amountPaid = invoice.amountPaid + applied;
   await tx.invoice.update({
     where: { id: invoice.id },
@@ -376,7 +387,7 @@ async function afterSettlement(paymentId: string, invoiceNumber: string, excess:
       dedupeKey: `overpaid:${paymentId}`,
     });
   }
-  await emitEvent("payment.received", { paymentId, amount: payment.amount, currency: payment.currency });
+  await processEventsSoon();
 }
 
 export async function recordManualPayment(
@@ -420,34 +431,8 @@ export async function recordManualPayment(
   return payment;
 }
 
-export async function handlePaymentWebhook(rawBody: string, headers: Headers) {
-  const gateway = getPaymentGateway();
-  const event = await gateway.parseWebhook(rawBody, headers);
-  const provider = gateway.key.toLowerCase();
-  if (!(await beginWebhook(provider, event.eventId, event.type))) return { duplicate: true };
-  try {
-    if (event.outcome === "ignored") {
-      await finishWebhook(provider, event.eventId, "IGNORED");
-      return { ignored: true };
-    }
-    const transaction = await db.paymentTransaction.findFirst({
-      where: event.transactionId ? { id: event.transactionId } : { provider: gateway.key as TransactionProvider, providerRef: event.providerRef },
-    });
-    if (!transaction) {
-      await finishWebhook(provider, event.eventId, "IGNORED", "No matching transaction");
-      return { ignored: true };
-    }
-    if (event.outcome === "succeeded") await settleTransaction(transaction.id);
-    else await failTransaction(transaction.id, event.outcome === "expired" ? "EXPIRED" : "FAILED", event.message);
-    await finishWebhook(provider, event.eventId, "PROCESSED");
-    return { processed: true };
-  } catch (error) {
-    await finishWebhook(provider, event.eventId, "FAILED", error instanceof Error ? error.message : "Unknown error");
-    throw error;
-  }
-}
-
-async function settleTransaction(transactionId: string) {
+/** Turns a confirmed card payment into money on the invoice or deposit. Safe to call again. */
+export async function settleTransaction(transactionId: string) {
   const today = await businessToday();
   const receiptNumber = await nextNumber("receipt");
   const result = await db.$transaction(async (tx) => {
@@ -457,82 +442,121 @@ async function settleTransaction(transactionId: string) {
     });
     if (count === 0) return null;
     const transaction = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId } });
+    if (transaction.depositId) {
+      await tx.$queryRaw`SELECT id FROM "Deposit" WHERE id = ${transaction.depositId} FOR UPDATE`;
+      const deposit = await tx.deposit.findUniqueOrThrow({ where: { id: transaction.depositId } });
+      const applied = deposit.status === DepositStatus.PENDING ? Math.min(transaction.amount, outstanding(deposit)) : 0;
+      const amountPaid = deposit.amountPaid + applied;
+      if (applied > 0) {
+        await tx.deposit.update({ where: { id: deposit.id }, data: { amountPaid, status: amountPaid >= deposit.amount ? DepositStatus.HELD : DepositStatus.PENDING, paidAt: new Date() } });
+      }
+      await audit("system", { action: "deposit.received", entityType: "Deposit", entityId: deposit.id, metadata: { amount: transaction.amount, amountPaid } }, tx);
+      return { deposit, excess: transaction.amount - applied, amount: transaction.amount, payment: null, invoice: null };
+    }
     const settled = await applyPayment(
       tx,
-      { invoiceId: transaction.invoiceId, amount: transaction.amount, method: PaymentMethod.CARD, paidAt: new Date(), transactionId, reference: transaction.providerRef },
+      { invoiceId: transaction.invoiceId!, amount: transaction.amount, method: PaymentMethod.CARD, paidAt: new Date(), transactionId, reference: transaction.providerRef },
       receiptNumber,
       today,
     );
     await audit("system", { action: "payment.settled", entityType: "Payment", entityId: settled.payment.id, metadata: { amount: transaction.amount } }, tx);
-    return settled;
+    return { deposit: null, amount: transaction.amount, ...settled };
   });
-  if (result) await afterSettlement(result.payment.id, result.invoice.number, result.excess);
-}
-
-async function failTransaction(transactionId: string, status: "FAILED" | "EXPIRED", message?: string) {
-  const today = await businessToday();
-  const transaction = await db.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId }, include: { invoice: true } });
-  const { count } = await db.paymentTransaction.updateMany({ where: { id: transactionId, status: "PENDING" }, data: { status, failureMessage: message } });
-  if (count === 0 || status === "EXPIRED") return;
-  const { invoice } = transaction;
-  await db.invoice.update({
-    where: { id: invoice.id },
-    data: { status: computeInvoiceStatus({ ...invoice, lastAttemptFailed: true }, today) },
-  });
+  if (!result) return;
+  if (result.payment) return afterSettlement(result.payment.id, result.invoice.number, result.excess);
+  const { deposit, amount, excess } = result;
   await notify({
-    studentId: invoice.studentId,
-    type: "payment.failed",
-    title: "Payment failed",
-    body: `Your payment for invoice ${invoice.number} did not go through. You have not been charged.`,
-    dedupeKey: `payment-failed:${transactionId}`,
+    studentId: deposit.studentId,
+    type: "deposit.received",
+    title: "Deposit payment received",
+    body: `We received ${formatMoney(amount, deposit.currency)} towards your security deposit.`,
+    dedupeKey: `deposit-payment:${transactionId}`,
   });
+  if (excess > 0) {
+    await notifyManagers(deposit.propertyId, {
+      type: "payment.overpaid",
+      title: "Overpayment needs review",
+      body: `A security deposit was overpaid by ${formatMoney(excess, deposit.currency)}. Please refund it in the payment provider's dashboard.`,
+      link: `/bo/payments`,
+      dedupeKey: `overpaid:${transactionId}`,
+    });
+  }
 }
 
-export async function refundPayment(actor: Actor, paymentId: string) {
+/** Returns all or part of a payment. Without an amount, everything not yet refunded goes back. */
+export async function refundPayment(actor: Actor, paymentId: string, amount?: number) {
   assertCan(actor, "payments.refund");
   const payment = await db.payment.findFirst({ where: { id: paymentId, invoice: invoiceScope(actor) }, include: { transaction: true, invoice: true } });
   if (!payment) throw new NotFoundError();
-  const claim = await db.payment.updateMany({ where: { id: paymentId, status: "COMPLETED" }, data: { status: "REFUNDED", refundedAt: new Date() } });
+  if (payment.status !== "COMPLETED") throw new ConflictError("This payment has already been refunded.");
+  const left = netPaid(payment);
+  const refund = amount ?? left;
+  if (refund <= 0) throw new DomainError("Enter an amount above zero.", { amount: "Enter an amount above zero." });
+  if (refund > left) throw new DomainError("That is more than what is left of this payment.", { amount: `At most ${formatMoney(left, payment.currency)}.` });
+
+  const refundedAmount = payment.refundedAmount + refund;
+  const claim = await db.payment.updateMany({
+    where: { id: paymentId, status: "COMPLETED", refundedAmount: payment.refundedAmount },
+    data: { refundedAmount, refundedAt: new Date(), status: refundedAmount === payment.amount ? "REFUNDED" : "COMPLETED" },
+  });
   if (claim.count === 0) throw new ConflictError("This payment has already been refunded.");
   const provider = payment.transaction?.provider;
   if (provider === "STRIPE" || provider === "SANDBOX") {
     try {
-      await getPaymentGateway().refund(payment.transaction!.providerRef, payment.amount);
+      await getPaymentGateway().refund(payment.transaction!.providerRef, refund, `${paymentId}-${refundedAmount}`);
     } catch (error) {
-      await db.payment.update({ where: { id: paymentId }, data: { status: "COMPLETED", refundedAt: null } });
+      await db.payment.update({ where: { id: paymentId }, data: { status: "COMPLETED", refundedAmount: payment.refundedAmount, refundedAt: payment.refundedAt } });
       logger.error("Refund failed", { paymentId, error });
       throw new DomainError("The payment provider could not process the refund. Nothing has changed.");
     }
   }
+  await bookRefund(actor, payment, refund, refundedAmount);
+}
+
+/** A refund already made at the provider: only the records are changed. */
+export async function recordRefund(actor: Actor | null, paymentId: string, amount: number) {
+  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { transaction: true, invoice: true } });
+  const refundedAmount = payment.refundedAmount + amount;
+  const { count } = await db.payment.updateMany({
+    where: { id: paymentId, status: "COMPLETED", refundedAmount: payment.refundedAmount },
+    data: { refundedAmount, refundedAt: new Date(), status: refundedAmount === payment.amount ? "REFUNDED" : "COMPLETED" },
+  });
+  if (count === 1) await bookRefund(actor, payment, amount, refundedAmount);
+}
+
+async function bookRefund(actor: Actor | null, payment: Prisma.PaymentGetPayload<{ include: { transaction: true; invoice: true } }>, refund: number, refundedAmount: number) {
+  const paymentId = payment.id;
+  const provider = payment.transaction?.provider;
   const today = await businessToday();
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${payment.invoiceId} FOR UPDATE`;
-    const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: payment.invoiceId } });
-    const amountPaid = Math.max(invoice.amountPaid - payment.amount, 0);
+    const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: payment.invoiceId }, include: { payments: { where: { status: "COMPLETED" } } } });
+    // Counted afresh from the payments, so returning an overpayment does not reopen a paid invoice.
+    const amountPaid = Math.min(invoice.payments.reduce((sum, p) => sum + netPaid(p), 0), invoice.amount);
     await tx.paymentTransaction.create({
       data: {
         invoiceId: invoice.id,
         provider: provider ?? "MANUAL",
         type: "REFUND",
-        providerRef: `refund_${paymentId}`,
+        providerRef: `refund_${paymentId}_${refundedAmount}`,
         status: "SUCCEEDED",
-        amount: payment.amount,
+        amount: refund,
         currency: payment.currency,
-        initiatedById: actor.userId,
+        initiatedById: actor?.userId,
       },
     });
     await tx.invoice.update({
       where: { id: invoice.id },
       data: { amountPaid, status: computeInvoiceStatus({ amount: invoice.amount, amountPaid, dueDate: invoice.dueDate, hasRefund: true }, today) },
     });
-    await audit(actor, { action: "payment.refunded", entityType: "Payment", entityId: paymentId, metadata: { amount: payment.amount } }, tx);
+    await audit(actor ?? "system", { action: "payment.refunded", entityType: "Payment", entityId: paymentId, metadata: { amount: refund } }, tx);
   });
   await notify({
     studentId: payment.studentId,
     type: "payment.refunded",
     title: "Payment refunded",
-    body: `${formatMoney(payment.amount, payment.currency)} for invoice ${payment.invoice.number} has been refunded.`,
-    dedupeKey: `refund:${paymentId}`,
+    body: `${formatMoney(refund, payment.currency)} for invoice ${payment.invoice.number} has been refunded.`,
+    dedupeKey: `refund:${paymentId}:${refundedAmount}`,
   });
 }
 
@@ -578,7 +602,7 @@ export async function syncAccounting(actor: Actor) {
   ]);
   await provider.sync(
     invoices.map((i) => ({ number: i.number, contact: i.student.name, description: i.description, amount: i.amount, currency: i.currency, issueDate: i.issueDate, dueDate: i.dueDate })),
-    payments.map((p) => ({ receiptNumber: p.receiptNumber, invoiceNumber: p.invoice.number, amount: p.amount, currency: p.currency, paidAt: p.paidAt })),
+    payments.map((p) => ({ receiptNumber: p.receiptNumber, invoiceNumber: p.invoice.number, amount: netPaid(p), currency: p.currency, paidAt: p.paidAt })),
   );
   if (provider.pushes) {
     const now = new Date();
@@ -599,6 +623,6 @@ export async function datevExport(actor: Actor, from: Date, to: Date) {
     orderBy: { paidAt: "asc" },
   });
   return datevCsv(
-    payments.map((p) => ({ receiptNumber: p.receiptNumber, invoiceNumber: p.invoice.number, amount: p.amount, currency: p.currency, paidAt: p.paidAt, contact: p.student.name })),
+    payments.map((p) => ({ receiptNumber: p.receiptNumber, invoiceNumber: p.invoice.number, amount: netPaid(p), currency: p.currency, paidAt: p.paidAt, contact: p.student.name })),
   );
 }

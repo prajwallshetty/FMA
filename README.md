@@ -4,7 +4,7 @@ Full-stack student accommodation & landlord management platform built with Next.
 
 ## Core Architecture
 
-- **Two Authenticated Staff Roles Only**: `ADMIN` and `MANAGER` (managed via invite links at `/invite`, with Admin Access Code verification for `/admin/*`). Admin configures role defaults and per-manager `ManagerPermissions`.
+- **Two Authenticated Staff Roles Only**: `ADMIN` and `MANAGER` (managed via invite links at `/invite`; a correct email and password is the whole sign-in). Admin configures role defaults and per-manager `ManagerPermissions`.
 - **Unique Link Access System (No Student/Landlord Passwords)**:
   - Students access their personal portal at `/student/[token]`
   - Landlords access their portfolio portal at `/landlord/[token]`
@@ -17,7 +17,6 @@ Full-stack student accommodation & landlord management platform built with Next.
 ```bash
 npm ci
 cp .env.example .env
-npm run admin:code   # copy the printed hash into .env as ADMIN_ACCESS_CODE_HASH
 npm run dev          # starts local embedded PostgreSQL, migrates, seeds, and starts Next.js
 ```
 
@@ -29,4 +28,9 @@ npm run lint         # ESLint
 npm test             # Vitest unit & integration suite against embedded PostgreSQL
 npm run build        # Production Next.js build
 npm run test:e2e     # Playwright browser E2E suite against production build
+npm run verify       # Everything above plus phone, accessibility and performance checks (see scripts/verify/run.ts)
 ```
+
+## Documents
+
+Start with [docs/GATES.md](docs/GATES.md): what is ready, what is not, and why. The full list is in [docs/README.md](docs/README.md).

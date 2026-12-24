@@ -1,5 +1,8 @@
 import "server-only";
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 const NAVY = rgb(0.063, 0.063, 0.184); // #10102F
 const CORAL = rgb(1.0, 0.271, 0.294); // #FF454B
@@ -8,7 +11,24 @@ const LINE = rgb(0.92, 0.85, 0.86);
 const A4: [number, number] = [595.28, 841.89];
 const MARGIN = 48;
 
-const safe = (value: string) => value.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, "?");
+// The fonts built into PDF readers only cover Western European letters, which
+// would print "Łukasz" as "?ukasz". DejaVu covers Latin, Greek and Cyrillic.
+type Fonts = { font: PDFFont; bold: PDFFont };
+const file = (name: string) => readFile(path.join(process.cwd(), "assets/fonts", name));
+let files: Promise<[Buffer, Buffer]> | undefined;
+let covered: Set<number> | undefined;
+
+async function embedFonts(doc: PDFDocument): Promise<Fonts> {
+  const [regular, bold] = await (files ??= Promise.all([file("DejaVuSans.ttf"), file("DejaVuSans-Bold.ttf")]));
+  doc.registerFontkit(fontkit);
+  // Ligatures off, so copied and searched text matches what was typed.
+  const options = { subset: true, features: { liga: false } };
+  const fonts = { font: await doc.embedFont(regular, options), bold: await doc.embedFont(bold, options) };
+  covered ??= new Set(fonts.font.getCharacterSet());
+  return fonts;
+}
+
+const safe = (value: string) => [...value.normalize("NFC").replace(/\r/g, "").replace(/\t/g, "    ")].map((c) => (c === "\n" || covered?.has(c.codePointAt(0)!) ? c : "?")).join("");
 
 class Writer {
   page!: PDFPage;
@@ -23,12 +43,12 @@ class Writer {
   }
   static async create(size = A4) {
     const doc = await PDFDocument.create();
-    return new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold), size);
+    const { font, bold } = await embedFonts(doc);
+    return new Writer(doc, font, bold, size);
   }
   static async fromTemplate(templatePdf?: Uint8Array) {
     const doc = templatePdf ? await PDFDocument.load(templatePdf) : await PDFDocument.create();
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const { font, bold } = await embedFonts(doc);
     const w = Object.create(Writer.prototype) as Writer;
     Object.assign(w, { doc, font, bold, size: A4 });
     w.addPage();
@@ -49,19 +69,32 @@ class Writer {
     this.page.drawText(safe(value), { x, y: this.y - size, size, font: bold ? this.bold : this.font, color });
     this.y -= size + 6;
   }
-  paragraph(value: string, size = 10) {
-    const width = this.size[0] - MARGIN * 2;
+  /** Breaks text to a width; a single word that is too long is split. */
+  wrap(value: string, font: PDFFont, size: number, width: number) {
+    const lines: string[] = [];
     for (const raw of safe(value).split("\n")) {
       let line = "";
-      for (const word of raw.split(" ")) {
+      for (let word of raw.split(" ")) {
         const next = line ? `${line} ${word}` : word;
-        if (this.font.widthOfTextAtSize(next, size) > width) {
-          this.text(line, { size });
-          line = word;
-        } else line = next;
+        if (font.widthOfTextAtSize(next, size) <= width) {
+          line = next;
+          continue;
+        }
+        if (line) lines.push(line);
+        while (word.length > 1 && font.widthOfTextAtSize(word, size) > width) {
+          let end = word.length - 1;
+          while (end > 1 && font.widthOfTextAtSize(word.slice(0, end), size) > width) end--;
+          lines.push(word.slice(0, end));
+          word = word.slice(end);
+        }
+        line = word;
       }
-      this.text(line, { size });
+      lines.push(line);
     }
+    return lines;
+  }
+  paragraph(value: string, size = 10) {
+    for (const line of this.wrap(value, this.font, size, this.size[0] - MARGIN * 2)) this.text(line, { size });
   }
   gap(height = 10) {
     this.y -= height;
@@ -71,13 +104,17 @@ class Writer {
     this.page.drawLine({ start: { x: MARGIN, y: this.y }, end: { x: this.size[0] - MARGIN, y: this.y }, thickness: 0.75, color: LINE });
     this.y -= 8;
   }
-  rows(rows: [string, string][]) {
+  rows(rows: [string, string][], size = 10) {
     for (const [label, value] of rows) {
+      const lines = this.wrap(value, this.bold, size, this.size[0] - MARGIN * 2 - 175);
       this.ensure(18);
-      const y = this.y - 10;
-      this.page.drawText(safe(label), { x: MARGIN, y, size: 10, font: this.font, color: GREY });
-      this.page.drawText(safe(value), { x: MARGIN + 170, y, size: 10, font: this.bold, color: NAVY });
-      this.y -= 18;
+      this.page.drawText(safe(label), { x: MARGIN, y: this.y - size, size, font: this.font, color: GREY });
+      for (const line of lines) {
+        this.ensure(size + 4);
+        this.page.drawText(line, { x: MARGIN + 175, y: this.y - size, size, font: this.bold, color: NAVY });
+        this.y -= size + 4;
+      }
+      this.y -= 4;
     }
   }
 }
@@ -170,8 +207,12 @@ export async function renderAgreement(input: {
         const key = field.getName();
         const val = input.valuesMap[key] ?? input.valuesMap[key.toLowerCase()];
         if (val !== undefined && "setText" in field && typeof field.setText === "function") {
-          field.setText(safe(val));
+          field.setText(val);
         }
+      }
+      if (form.getFields().length > 0) {
+        form.updateFieldAppearances((await embedFonts(loaded)).font);
+        form.flatten(); // the filled values become part of the page and cannot be edited later
       }
       basePdf = await loaded.save();
     } catch {
@@ -183,7 +224,7 @@ export async function renderAgreement(input: {
   w.brandBar();
   w.text(input.organization, { size: 12, bold: true, color: NAVY });
   w.gap(12);
-  w.text(input.title, { size: 20, bold: true, color: NAVY });
+  for (const line of w.wrap(input.title, w.bold, 18, A4[0] - MARGIN * 2)) w.text(line, { size: 18, bold: true, color: NAVY });
   w.text(`Reference: ${input.reference}`, { color: CORAL, bold: true });
   w.gap(8);
   w.rule();
@@ -195,8 +236,7 @@ export async function renderAgreement(input: {
     w.paragraph(input.terms);
     w.gap(20);
   }
-  w.text("Electronic Signature Pending Verification", { size: 9, color: GREY });
-  w.text("/sig1/", { color: rgb(1, 1, 1) });
+  w.text("Signed electronically. Each signature is recorded on its own certificate page after this one.", { size: 9, color: GREY });
   return w.doc.save();
 }
 
@@ -209,7 +249,7 @@ export async function appendSignatureCertificate(
     signerName: string;
     signerEmail: string;
     signatureText: string;
-    verificationMethod: string;
+    signatureImage?: Uint8Array;
     verifiedAt: string;
     signedAt: string;
     ipAddress: string;
@@ -217,69 +257,47 @@ export async function appendSignatureCertificate(
     signatureId: string;
   },
 ) {
-  const doc = await PDFDocument.load(pdf);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const page = doc.addPage(A4);
-
-  let y = A4[1] - MARGIN;
-  page.drawRectangle({ x: MARGIN, y: A4[1] - 28, width: 42, height: 4, color: CORAL });
-  page.drawText(safe(cert.organization), { x: MARGIN, y: y - 12, size: 12, font: bold, color: NAVY });
-  y -= 34;
-  page.drawText("Electronic Signature & Verification Certificate", { x: MARGIN, y: y - 18, size: 18, font: bold, color: NAVY });
-  y -= 32;
-  page.drawText(safe(`Agreement Reference: ${cert.reference}`), { x: MARGIN, y: y - 10, size: 10, font: bold, color: CORAL });
-  y -= 22;
-  page.drawLine({ start: { x: MARGIN, y }, end: { x: A4[0] - MARGIN, y }, thickness: 0.75, color: LINE });
-  y -= 18;
-
-  const rows: [string, string][] = [
-    ["Signer Role", cert.signerType],
-    ["Signer Name", cert.signerName],
-    ["Signer Email", cert.signerEmail],
-    ["Electronic Signature", cert.signatureText],
-    ["Verification Method", cert.verificationMethod],
-    ["Identity Verified At", cert.verifiedAt],
-    ["Signed At (UTC)", cert.signedAt],
-    ["Client IP Address", cert.ipAddress],
-    ["Signature Audit ID", cert.signatureId],
-    ["Source Document SHA-256", cert.documentSha256],
-  ];
-
-  for (const [label, value] of rows) {
-    page.drawText(safe(label), { x: MARGIN, y: y - 10, size: 9, font, color: GREY });
-    page.drawText(safe(value), { x: MARGIN + 160, y: y - 10, size: 9, font: bold, color: NAVY });
-    y -= 20;
+  const w = await Writer.fromTemplate(pdf);
+  w.brandBar();
+  w.text(cert.organization, { size: 12, bold: true, color: NAVY });
+  w.gap(8);
+  w.text("Signature certificate", { size: 20, bold: true, color: NAVY });
+  w.text(`Agreement ${cert.reference}`, { color: CORAL, bold: true });
+  w.gap(8);
+  w.rule();
+  w.gap(4);
+  w.text(`Signature of the ${cert.signerType.toLowerCase()}`, { size: 9, color: GREY });
+  if (cert.signatureImage) {
+    const image = await w.doc.embedPng(cert.signatureImage);
+    const scale = Math.min(240 / image.width, 80 / image.height, 1);
+    w.ensure(90);
+    w.page.drawImage(image, { x: MARGIN, y: w.y - image.height * scale, width: image.width * scale, height: image.height * scale });
+    w.y -= image.height * scale + 6;
   }
-
-  y -= 10;
-  page.drawRectangle({ x: MARGIN, y: y - 62, width: A4[0] - MARGIN * 2, height: 62, borderColor: CORAL, borderWidth: 1, color: rgb(1, 0.976, 0.976) });
-  page.drawText("COMPANY SEAL & AUDIT ATTESTATION", { x: MARGIN + 14, y: y - 18, size: 9, font: bold, color: CORAL });
-  page.drawText(safe(`${cert.organization} · Verified electronic signature captured with one-time identity verification.`), {
-    x: MARGIN + 14,
-    y: y - 34,
-    size: 8.5,
-    font,
-    color: NAVY,
-  });
-  page.drawText("Integrity guaranteed via SHA-256 document digest and immutable audit log.", {
-    x: MARGIN + 14,
-    y: y - 48,
-    size: 8,
-    font,
-    color: GREY,
-  });
-
-  return doc.save();
-}
-
-export async function stampSandboxSignature(pdf: Uint8Array | undefined) {
-  const doc = pdf ? await PDFDocument.load(pdf) : await PDFDocument.create();
-  const page = doc.getPages().at(-1) ?? doc.addPage(A4);
-  const font = await doc.embedFont(StandardFonts.HelveticaBold);
-  page.drawText("SANDBOX SIGNATURE - NOT LEGALLY BINDING", { x: MARGIN, y: MARGIN + 8, size: 11, font, color: CORAL });
-  page.drawText(new Date().toISOString(), { x: MARGIN, y: MARGIN - 6, size: 8, font, color: GREY });
-  return doc.save();
+  for (const line of w.wrap(cert.signatureText, w.bold, 16, A4[0] - MARGIN * 2)) w.text(line, { size: 16, bold: true, color: NAVY });
+  w.gap(4);
+  w.rule();
+  w.gap(4);
+  w.rows(
+    [
+      ["Name on record", cert.signerName],
+      ["Email", cert.signerEmail],
+      ["Identity check", "One-time code sent to this email address"],
+      ["Code confirmed (UTC)", cert.verifiedAt],
+      ["Signed (UTC)", cert.signedAt],
+      ["IP address", cert.ipAddress],
+      ["Signature ID", cert.signatureId],
+      ["Document SHA-256", cert.documentSha256],
+    ],
+    9,
+  );
+  w.rule();
+  w.gap(4);
+  w.paragraph(
+    `${cert.organization} recorded this signature. The SHA-256 fingerprint above identifies the exact document as it was before this signature; the fingerprint of this file, with the certificate, is kept in the audit record.`,
+    8.5,
+  );
+  return w.doc.save();
 }
 
 export async function renderReport(input: {

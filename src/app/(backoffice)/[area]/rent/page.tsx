@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ActionButton, ActionForm, BulkBar, Field, RowCheckbox } from "@/components/forms/form";
+import { RowForm } from "@/components/forms/row-form";
 import { EmptyState, LinkButton, PageHeader, Panel } from "@/components/layout/page";
-import { DataTable, enumOptions } from "@/components/tables/data-table";
+import { DataTable, RecordTable, enumOptions } from "@/components/tables/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { backOffice, type AreaProps } from "@/lib/backoffice";
 import { formatDate, formatMoney, isoDate, moneyInput, titleCase } from "@/lib/format";
@@ -50,7 +51,7 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
             emptyTitle="No invoices yet"
             emptyDescription="Invoices appear once an accommodation agreement is signed."
             columns={[
-              { key: "number", label: "Invoice", sortKey: "number", render: (i) => <span className="font-medium text-[#10102F]">{i.number}</span> },
+              { key: "number", label: "Invoice", sortKey: "number", render: (i) => <span className="font-medium text-primary">{i.number}</span> },
               { key: "student", label: "Student", render: (i) => i.student.name },
               { key: "property", label: "Property", hideOnMobile: true, render: (i) => i.property.name },
               { key: "due", label: "Due", sortKey: "dueDate", hideOnMobile: true, render: (i) => formatDate(i.dueDate) },
@@ -62,18 +63,15 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
                 label: "",
                 align: "right",
                 render: (i) => outstanding(i) > 0 && (
-                  <details className="relative">
-                    <summary className="cursor-pointer text-xs font-medium text-brand">Record payment</summary>
-                    <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
-                      <ActionForm action={recordPayment} submit="Record">
+                  <RowForm label="Record payment">
+<ActionForm action={recordPayment} submit="Record">
                         <input type="hidden" name="invoiceId" value={i.id} />
                         <Field name="amount" label="Amount" defaultValue={moneyInput(outstanding(i))} required />
                         <Field name="method" label="Method" options={manualMethods} required />
                         <Field name="paidAt" label="Date received" type="date" defaultValue={isoDate(new Date())} required />
                         <Field name="reference" label="Reference" />
                       </ActionForm>
-                    </div>
-                  </details>
+</RowForm>
                 ),
               },
             ]}
@@ -81,55 +79,45 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
         </BulkBar>
       </Panel>
 
-      <Panel title="Security Deposits" flush className="mb-4">
+      <Panel title="Security deposits" flush className="mb-4">
         {deposits.length === 0 ? (
           <EmptyState title="No security deposits recorded" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
-                  <th className="px-4 py-2.5">Student</th>
-                  <th className="px-4 py-2.5">Property</th>
-                  <th className="px-4 py-2.5 text-right">Amount</th>
-                  <th className="px-4 py-2.5 text-right">Deductions</th>
-                  <th className="px-4 py-2.5 text-right">Refunded</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deposits.map((d) => (
-                  <tr key={d.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2.5 font-medium text-[#10102F]">{d.student.name}</td>
-                    <td className="px-4 py-2.5">{d.property.name} <span className="text-xs text-muted-foreground">({d.agreement.reference})</span></td>
-                    <td className="tabular px-4 py-2.5 text-right">{formatMoney(d.amount, d.currency)}</td>
-                    <td className="tabular px-4 py-2.5 text-right">{formatMoney(d.deductions, d.currency)}</td>
-                    <td className="tabular px-4 py-2.5 text-right">{formatMoney(d.refundedAmount, d.currency)}</td>
-                    <td className="px-4 py-2.5"><StatusBadge status={d.status} /></td>
-                    <td className="px-4 py-2.5 text-right">
+          <RecordTable
+            rows={deposits}
+            rowKey={(d) => d.id}
+            columns={[
+              { key: "student", label: "Student", render: (d) => <span className="font-medium text-primary">{d.student.name}</span> },
+              { key: "property", label: "Property", render: (d) => <>{d.property.name} <span className="text-xs text-muted-foreground">({d.agreement.reference})</span></> },
+              { key: "amount", label: "Amount", align: "right", render: (d) => formatMoney(d.amount, d.currency) },
+              { key: "received", label: "Received", align: "right", render: (d) => formatMoney(d.amountPaid, d.currency) },
+              { key: "deductions", label: "Deductions", align: "right", render: (d) => formatMoney(d.deductions, d.currency) },
+              { key: "refunded", label: "Refunded", align: "right", render: (d) => formatMoney(d.refundedAmount, d.currency) },
+              { key: "status", label: "Status", render: (d) => <StatusBadge status={d.status} /> },
+              { key: "actions", label: "", align: "right", render: (d) => (
+                <>
                       {d.status === "PENDING" && (
-                        <ActionButton action={confirmDepositPayment} fields={{ id: d.id }} size="sm" variant="outline">Mark Held</ActionButton>
+                        <RowForm label="Record payment">
+<ActionForm action={confirmDepositPayment} submit="Record deposit payment">
+                              <input type="hidden" name="id" value={d.id} />
+                              <Field name="amount" label="Amount received" inputMode="decimal" defaultValue={moneyInput(outstanding(d))} required hint="Enter less for a part payment." />
+                            </ActionForm>
+</RowForm>
                       )}
-                      {d.status === "HELD" && (
-                        <details className="relative inline-block">
-                          <summary className="cursor-pointer text-xs font-medium text-brand">Settle / Refund</summary>
-                          <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-card p-3 text-left shadow-md">
-                            <ActionForm action={settleDepositAction} submit="Settle Deposit">
+                      {(d.status === "HELD" || (d.status === "PENDING" && d.amountPaid > 0)) && (
+                        <RowForm label="Settle or refund">
+<ActionForm action={settleDepositAction} submit="Settle deposit">
                               <input type="hidden" name="id" value={d.id} />
                               <Field name="deductions" label="Deductions" defaultValue="0.00" required />
                               <Field name="notes" label="Deduction notes" />
                               <Field name="reference" label="Refund reference" />
                             </ActionForm>
-                          </div>
-                        </details>
+</RowForm>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </>
+              ) },
+            ]}
+          />
         )}
       </Panel>
 
@@ -151,16 +139,13 @@ export default async function RentPage({ params, searchParams }: AreaProps) {
               label: "Monthly rent",
               align: "right",
               render: (s) => (
-                <details className="relative">
-                  <summary className="cursor-pointer">{formatMoney(s.monthlyAmount, s.currency)}, due day {s.dueDay}</summary>
-                  <div className="absolute right-0 z-10 mt-1 w-60 rounded-md border border-border bg-card p-3 text-left shadow-md">
-                    <ActionForm action={updateSchedule} submit="Save">
+                <RowForm label={<>{formatMoney(s.monthlyAmount, s.currency)}, due day {s.dueDay}</>}>
+<ActionForm action={updateSchedule} submit="Save">
                       <input type="hidden" name="id" value={s.id} />
                       <Field name="monthlyAmount" label="Monthly rent" defaultValue={moneyInput(s.monthlyAmount)} required hint="Applies to future invoices." />
                       <Field name="dueDay" label="Due day" type="number" min={1} defaultValue={s.dueDay} required />
                     </ActionForm>
-                  </div>
-                </details>
+</RowForm>
               ),
             },
           ]}

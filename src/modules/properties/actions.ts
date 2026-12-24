@@ -20,6 +20,15 @@ const property = z.object({
   latitude: coordinate,
   longitude: coordinate,
   description: optionalText(4000),
+  timeZone: optionalText(64).refine((v) => {
+    if (!v) return true;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: v });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Enter a valid time zone, such as Europe/Berlin."),
   rentDetails: optionalText(500),
   depositAmount: z
     .string()

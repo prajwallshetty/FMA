@@ -7,6 +7,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params;
   return authedRoute(async (actor) => {
     const document = await receiptDocumentFor(actor, id);
-    return redirectTo(request, await documentDownloadUrl(actor, document.id));
+    return redirectTo(await documentDownloadUrl(actor, document.id));
   });
 }

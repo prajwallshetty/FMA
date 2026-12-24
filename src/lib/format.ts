@@ -1,8 +1,17 @@
 // Pure formatting and date helpers, safe for server and client.
 // Date-only columns are stored as UTC midnight, so they are always formatted in UTC.
 
+// Building an Intl formatter is slow and takes memory. Lists format thousands
+// of values, so each kind is built once.
+const formatters = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>();
+function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat>(key: string, make: () => T): T {
+  let found = formatters.get(key);
+  if (!found) formatters.set(key, (found = make()));
+  return found as T;
+}
+
 export function formatMoney(minor: number, currency = "EUR"): string {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
+  return cached(`money:${currency}`, () => new Intl.NumberFormat("en-GB", { style: "currency", currency })).format(minor / 100);
 }
 
 export function parseMoney(input: string): number | null {
@@ -15,7 +24,7 @@ export const moneyInput = (minor: number) => (minor / 100).toFixed(2);
 
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date));
+  return cached("date", () => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })).format(new Date(date));
 }
 
 // Set from system settings. There is one business time zone per deployment.
@@ -26,7 +35,7 @@ export const setDisplayTimeZone = (timeZone: string) => {
 
 export function formatDateTime(date: Date | string | null | undefined, timeZone = displayTimeZone): string {
   if (!date) return "—";
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(date));
+  return cached(`datetime:${timeZone}`, () => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone })).format(new Date(date));
 }
 
 export const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -35,7 +44,7 @@ export const dateOnly = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00.
 
 // Today's calendar date in a business time zone, as a UTC-midnight Date.
 export function todayIn(timeZone: string, now = new Date()): Date {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const parts = cached(`day:${timeZone}`, () => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })).format(now);
   return dateOnly(parts);
 }
 
@@ -62,7 +71,7 @@ export const addMonths = (date: Date, months: number) =>
 export const endOfMonth = (date: Date) => addDays(addMonths(date, 1), -1);
 
 export const monthLabel = (date: Date) =>
-  new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }).format(date);
+  cached("month", () => new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" })).format(date);
 
 export const titleCase = (value: string) =>
   value.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
