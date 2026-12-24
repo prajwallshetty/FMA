@@ -342,7 +342,8 @@ test("inspection: manager plans it, the student sees it, a problem becomes a rep
   await phone.goto(portal);
   await phone.getByRole("tab", { name: /To do/ }).click();
   await expect(phone.getByText("Inspection of the building").filter({ visible: true }).first()).toBeVisible();
-  await expect(phone.getByText("Please clear the hallway.")).toBeVisible();
+  // The to-do entry itself: the same message is also in the news on the tab being left.
+  await expect(phone.getByText("Safety. Please clear the hallway.")).toBeVisible();
   await phone.getByRole("link", { name: "Next month" }).click();
   await expect(phone).toHaveURL(/month=\d{4}-\d{2}/);
   await expect(phone.getByRole("tab", { name: /To do/ })).toHaveAttribute("aria-selected", "true");
